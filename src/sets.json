@@ -70,8 +70,17 @@
      "url": "https://quotes.toscrape.com/scroll",
      "steps": [
       {"type": "waitText", "text": "Einstein"},
-      {"type": "repeat", "times": 4, "steps": [{"type": "scroll", "to": "bottom"}, {"type": "sleep", "seconds": 1}]},
-      {"type": "forEach", "selector": ".quote", "max": 200, "steps": [{"type": "save", "selector": ".author", "item": true, "name": "yazar"}]}
+      {
+       "type": "repeat",
+       "times": 4,
+       "steps": [{"type": "scroll", "to": "bottom"}, {"type": "sleep", "seconds": 1}]
+      },
+      {
+       "type": "forEach",
+       "selector": ".quote",
+       "max": 200,
+       "steps": [{"type": "save", "selector": ".author", "item": true, "name": "yazar"}]
+      }
      ]
     }
    },
@@ -86,7 +95,12 @@
      "url": "https://quotes.toscrape.com/js-delayed/",
      "steps": [
       {"type": "waitText", "text": "Einstein"},
-      {"type": "forEach", "selector": ".quote", "max": 20, "steps": [{"type": "save", "selector": ".author", "item": true, "name": "yazar"}]}
+      {
+       "type": "forEach",
+       "selector": ".quote",
+       "max": 20,
+       "steps": [{"type": "save", "selector": ".author", "item": true, "name": "yazar"}]
+      }
      ]
     }
    },
@@ -146,7 +160,48 @@
      "url": "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html",
      "steps": [
       {"type": "save", "selector": ".product_main .price_color", "name": "fiyat"},
-      {"type": "if", "cond": {"kind": "below", "value": "{{fiyat}}", "than": "60"}, "steps": [{"type": "notify", "text": "Fiyat 60'ın altında: {{fiyat}}"}]}
+      {
+       "type": "if",
+       "cond": {"kind": "below", "value": "{{fiyat}}", "than": "60"},
+       "steps": [{"type": "notify", "text": "Fiyat 60'ın altında: {{fiyat}}"}]
+      }
+     ]
+    }
+   },
+   {
+    "id": "dene-iki-asama",
+    "name": "Önce bağlantıları topla, sonra gez",
+    "about": "5 kitabın adresini toplar, sonra her birine gidip fiyatını kaydeder ve toplamını bildirir.",
+    "fields": [],
+    "flow": {
+     "name": "Önce bağlantıları topla, sonra gez",
+     "goal": "5 kitabın adresini toplar, sonra her birine gidip fiyatını kaydeder ve toplamını bildirir.",
+     "url": "https://books.toscrape.com/",
+     "steps": [
+      {
+       "type": "forEach",
+       "selector": "article.product_pod",
+       "max": 100,
+       "steps": [
+        {
+         "type": "if",
+         "cond": {"kind": "above", "value": "{{sira}}", "than": "5"},
+         "steps": [{"type": "break"}]
+        },
+        {"type": "save", "selector": "h3 a", "item": true, "attr": "href", "name": "adres"}
+       ]
+      },
+      {
+       "type": "forSaved",
+       "name": "adres",
+       "steps": [
+        {"type": "goto", "url": "{{oge}}"},
+        {"type": "save", "selector": ".product_main h1", "name": "kitap"},
+        {"type": "save", "selector": ".product_main .price_color", "name": "fiyat"},
+        {"type": "calc", "name": "toplam", "formula": "{{toplam}} + {{fiyat}}"}
+       ]
+      },
+      {"type": "notify", "text": "5 kitabın toplamı: {{toplam}}"}
      ]
     }
    }
@@ -320,7 +375,11 @@
      "goal": "Sayfayı aşağı kaydırıp yükletir, sonra bütün satırları kaydeder.",
      "url": "<<url>>",
      "steps": [
-      {"type": "repeat", "times": "<<kez>>", "steps": [{"type": "scroll", "to": "bottom"}, {"type": "sleep", "seconds": 1.5}]},
+      {
+       "type": "repeat",
+       "times": "<<kez>>",
+       "steps": [{"type": "scroll", "to": "bottom"}, {"type": "sleep", "seconds": 1.5}]
+      },
       {
        "type": "forEach",
        "selector": "<<liste>>",
@@ -497,6 +556,122 @@
      "confirm": false,
      "steps": [{"type": "save", "selector": "<<d1>>", "name": "bilgi 1"}, {"type": "save", "selector": "<<d2>>", "name": "bilgi 2"}]
     }
+   },
+   {
+    "id": "topla-baglanti",
+    "name": "Bağlantı adresleri",
+    "about": "Her satırın yazısını ve bağlantısının adresini kaydeder.",
+    "fields": [
+     {"key": "url", "kind": "url", "label": "Sayfanın adresi"},
+     {"key": "liste", "kind": "list", "label": "Satırlar", "hint": "Listedeki bir satıra tıkla"},
+     {"key": "a", "kind": "item", "label": "Bağlantı", "hint": "Bir satırın içindeki yazıya tıkla"}
+    ],
+    "flow": {
+     "name": "Bağlantı adresleri",
+     "goal": "Her satırın yazısını ve bağlantısının adresini kaydeder.",
+     "url": "<<url>>",
+     "steps": [
+      {
+       "type": "forEach",
+       "selector": "<<liste>>",
+       "max": 500,
+       "steps": [{"type": "save", "selector": "<<a>>", "item": true, "name": "yazı"}, {"type": "save", "selector": "<<a>>", "item": true, "attr": "href", "name": "adres"}]
+      }
+     ]
+    }
+   },
+   {
+    "id": "topla-iki-asama",
+    "name": "Önce bağlantılar, sonra ayrıntılar",
+    "about": "Bütün bağlantıları toplar, sonra her birini açıp bilgilerini kaydeder. Geri dönünce listenin başa sardığı sitelerde de çalışır.",
+    "fields": [
+     {"key": "url", "kind": "url", "label": "Sayfanın adresi"},
+     {"key": "liste", "kind": "list", "label": "Satırlar", "hint": "Listedeki bir satıra tıkla"},
+     {"key": "a", "kind": "item", "label": "Ayrıntı bağlantısı", "hint": "Bir satırın içindeki yazıya tıkla"},
+     {"key": "d1", "kind": "css", "label": "1. bilgi (ayrıntı sayfasında)", "hint": "Sayfada ona tıkla"},
+     {"key": "d2", "kind": "css", "label": "2. bilgi", "hint": "Sayfada ona tıkla", "optional": true}
+    ],
+    "flow": {
+     "name": "Önce bağlantılar, sonra ayrıntılar",
+     "goal": "Bütün bağlantıları toplar, sonra her birini açıp bilgilerini kaydeder. Geri dönünce listenin başa sardığı sitelerde de çalışır.",
+     "url": "<<url>>",
+     "steps": [
+      {
+       "type": "forEach",
+       "selector": "<<liste>>",
+       "max": 500,
+       "steps": [{"type": "save", "selector": "<<a>>", "item": true, "attr": "href", "name": "adres"}]
+      },
+      {
+       "type": "forSaved",
+       "name": "adres",
+       "steps": [{"type": "goto", "url": "{{oge}}"}, {"type": "save", "selector": "<<d1>>", "name": "bilgi 1"}, {"type": "save", "selector": "<<d2>>", "name": "bilgi 2"}]
+      }
+     ]
+    }
+   },
+   {
+    "id": "topla-yeniler",
+    "name": "Yalnız yeni kayıtlar",
+    "about": "Her çalışmada yalnız daha önce görmediği satırları ekler; liste tarihiyle büyür.",
+    "fields": [
+     {"key": "url", "kind": "url", "label": "Sayfanın adresi"},
+     {"key": "liste", "kind": "list", "label": "Satırlar", "hint": "Listedeki bir satıra tıkla"},
+     {"key": "a", "kind": "item", "label": "Satırı ayırt eden yazı", "hint": "Bir satırın içindeki yazıya tıkla"},
+     {"key": "b", "kind": "item", "label": "2. sütun", "hint": "Bir satırın içindeki yazıya tıkla", "optional": true},
+     {"key": "saat", "kind": "time", "label": "Her gün saat", "default": "09:00"}
+    ],
+    "flow": {
+     "name": "Yalnız yeni kayıtlar",
+     "goal": "Her çalışmada yalnız daha önce görmediği satırları ekler; liste tarihiyle büyür.",
+     "url": "<<url>>",
+     "dailyAt": "<<saat>>",
+     "keepHistory": true,
+     "confirm": false,
+     "steps": [
+      {
+       "type": "forEach",
+       "selector": "<<liste>>",
+       "max": 500,
+       "steps": [
+        {"type": "save", "selector": "<<a>>", "item": true, "temp": true, "name": "kayıt"},
+        {
+         "type": "if",
+         "cond": {"kind": "new", "value": "kayıt"},
+         "steps": [{"type": "save", "selector": "<<a>>", "item": true, "name": "kayıt"}, {"type": "save", "selector": "<<b>>", "item": true, "name": "bilgi"}]
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "id": "topla-toplam",
+    "name": "Sütunun toplamı",
+    "about": "Listedeki sayıları toplar, sonucu bildirir.",
+    "fields": [
+     {"key": "url", "kind": "url", "label": "Sayfanın adresi"},
+     {"key": "liste", "kind": "list", "label": "Satırlar", "hint": "Listedeki bir satıra tıkla"},
+     {"key": "a", "kind": "item", "label": "Sayı", "hint": "Bir satırın içindeki yazıya tıkla"}
+    ],
+    "flow": {
+     "name": "Sütunun toplamı",
+     "goal": "Listedeki sayıları toplar, sonucu bildirir.",
+     "url": "<<url>>",
+     "steps": [
+      {
+       "type": "forEach",
+       "selector": "<<liste>>",
+       "max": 500,
+       "steps": [{"type": "save", "selector": "<<a>>", "item": true, "name": "sayı"}, {"type": "calc", "name": "toplam", "formula": "{{toplam}} + {{sayı}}"}]
+      },
+      {
+       "type": "if",
+       "cond": {"kind": "exists", "value": "<<liste>>"},
+       "steps": [{"type": "notify", "text": "Toplam: {{toplam}}"}]
+      }
+     ]
+    }
    }
   ]
  },
@@ -649,8 +824,70 @@
        "steps": [
         {"type": "goto", "url": "<<url>>"},
         {"type": "type", "text": "<<ara>>", "value": "{{oge}}", "clear": true, "submit": true},
-        {"type": "if", "cond": {"kind": "text", "value": "<<yok>>", "wait": 3}, "steps": [{"type": "notify", "text": "Bulunamadı: {{oge}}"}]}
+        {
+         "type": "if",
+         "cond": {"kind": "text", "value": "<<yok>>", "wait": 3},
+         "steps": [{"type": "notify", "text": "Bulunamadı: {{oge}}"}]
+        }
        ]
+      }
+     ]
+    }
+   },
+   {
+    "id": "form-menu",
+    "name": "Menüden seçip listele",
+    "about": "Açılır menüden bir seçenek seçer, gelen listeyi kaydeder.",
+    "fields": [
+     {"key": "url", "kind": "url", "label": "Sayfanın adresi"},
+     {"key": "menu", "kind": "css", "label": "Açılır menü", "hint": "Sayfada ona tıkla"},
+     {"key": "secenek", "kind": "text", "label": "Seçenek", "hint": "Menüde görünen yazı"},
+     {"key": "dugme", "kind": "text", "label": "Listele düğmesi", "hint": "Seçince kendiliğinden geliyorsa boş bırak", "optional": true},
+     {"key": "liste", "kind": "list", "label": "Satırlar", "hint": "Listedeki bir satıra tıkla"},
+     {"key": "a", "kind": "item", "label": "1. sütun", "hint": "Bir satırın içindeki yazıya tıkla"}
+    ],
+    "flow": {
+     "name": "Menüden seçip listele",
+     "goal": "Açılır menüden bir seçenek seçer, gelen listeyi kaydeder.",
+     "url": "<<url>>",
+     "steps": [
+      {"type": "select", "selector": "<<menu>>", "value": "<<secenek>>"},
+      {"type": "click", "text": "<<dugme>>"},
+      {
+       "type": "forEach",
+       "selector": "<<liste>>",
+       "max": 500,
+       "steps": [{"type": "save", "selector": "<<a>>", "item": true, "name": "sütun 1"}]
+      }
+     ]
+    }
+   },
+   {
+    "id": "form-tarih",
+    "name": "Son günleri süz",
+    "about": "Başlangıç ve bitiş tarihini bugüne göre doldurup listeyi kaydeder.",
+    "fields": [
+     {"key": "url", "kind": "url", "label": "Sayfanın adresi"},
+     {"key": "ilk", "kind": "css", "label": "Başlangıç tarihi alanı", "hint": "Sayfada ona tıkla"},
+     {"key": "son", "kind": "css", "label": "Bitiş tarihi alanı", "hint": "Sayfada ona tıkla"},
+     {"key": "gun", "kind": "number", "label": "Son kaç gün", "default": "7"},
+     {"key": "dugme", "kind": "text", "label": "Listele düğmesi", "hint": "Düğmeye tıkla"},
+     {"key": "liste", "kind": "list", "label": "Satırlar", "hint": "Listedeki bir satıra tıkla"},
+     {"key": "a", "kind": "item", "label": "1. sütun", "hint": "Bir satırın içindeki yazıya tıkla"}
+    ],
+    "flow": {
+     "name": "Son günleri süz",
+     "goal": "Başlangıç ve bitiş tarihini bugüne göre doldurup listeyi kaydeder.",
+     "url": "<<url>>",
+     "steps": [
+      {"type": "type", "selector": "<<ilk>>", "value": "{{bugun-<<gun>>}}", "clear": true},
+      {"type": "type", "selector": "<<son>>", "value": "{{bugun}}", "clear": true},
+      {"type": "click", "text": "<<dugme>>"},
+      {
+       "type": "forEach",
+       "selector": "<<liste>>",
+       "max": 500,
+       "steps": [{"type": "save", "selector": "<<a>>", "item": true, "name": "sütun 1"}]
       }
      ]
     }
@@ -703,7 +940,13 @@
      "url": "<<url>>",
      "steps": [
       {"type": "approve", "text": "Her satıra uygulansın mı?"},
-      {"type": "forEach", "selector": "<<liste>>", "max": "<<max>>", "skipErrors": true, "steps": [{"type": "click", "selector": "<<dugme>>", "item": true}]}
+      {
+       "type": "forEach",
+       "selector": "<<liste>>",
+       "max": "<<max>>",
+       "skipErrors": true,
+       "steps": [{"type": "click", "selector": "<<dugme>>", "item": true}]
+      }
      ]
     }
    },
@@ -759,7 +1002,12 @@
        "type": "repeat",
        "times": "<<sayfa>>",
        "steps": [
-        {"type": "forEach", "selector": "<<liste>>", "max": 500, "steps": [{"type": "click", "selector": "<<dugme>>", "item": true}]},
+        {
+         "type": "forEach",
+         "selector": "<<liste>>",
+         "max": 500,
+         "steps": [{"type": "click", "selector": "<<dugme>>", "item": true}]
+        },
         {
          "type": "if",
          "cond": {"kind": "button", "value": "<<sonraki>>", "wait": 2},
@@ -792,7 +1040,13 @@
        "type": "forEach",
        "selector": "<<liste>>",
        "max": 500,
-       "steps": [{"type": "if", "cond": {"kind": "text", "value": "<<kosul>>", "item": true, "wait": 0}, "steps": [{"type": "click", "selector": "<<kutu>>", "item": true}]}]
+       "steps": [
+        {
+         "type": "if",
+         "cond": {"kind": "text", "value": "<<kosul>>", "item": true, "wait": 0},
+         "steps": [{"type": "click", "selector": "<<kutu>>", "item": true}]
+        }
+       ]
       },
       {"type": "approve", "text": "Seçilenlere uygulansın mı?"},
       {"type": "click", "text": "<<dugme>>"}
@@ -820,7 +1074,43 @@
        "skipErrors": true,
        "steps": [
         {"type": "goto", "url": "{{oge}}"},
-        {"type": "if", "cond": {"kind": "button", "value": "<<dugme>>", "wait": 5}, "steps": [{"type": "click", "text": "<<dugme>>"}, {"type": "sleep", "seconds": 1}]}
+        {
+         "type": "if",
+         "cond": {"kind": "button", "value": "<<dugme>>", "wait": 5},
+         "steps": [{"type": "click", "text": "<<dugme>>"}, {"type": "sleep", "seconds": 1}]
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "id": "toplu-yeniler",
+    "name": "Yalnız yeni gelenler",
+    "about": "Düğmeye yalnız daha önce işlemediği satırlarda basar; aynı satıra ikinci kez dokunmaz.",
+    "fields": [
+     {"key": "url", "kind": "url", "label": "Sayfanın adresi"},
+     {"key": "liste", "kind": "list", "label": "Satırlar", "hint": "Listedeki bir satıra tıkla"},
+     {"key": "a", "kind": "item", "label": "Satırı ayırt eden yazı", "hint": "Bir satırın içindeki yazıya tıkla"},
+     {"key": "dugme", "kind": "item", "label": "Satırdaki düğme", "hint": "Bir satırın içindeki yazıya tıkla"}
+    ],
+    "flow": {
+     "name": "Yalnız yeni gelenler",
+     "goal": "Düğmeye yalnız daha önce işlemediği satırlarda basar; aynı satıra ikinci kez dokunmaz.",
+     "url": "<<url>>",
+     "steps": [
+      {"type": "approve", "text": "Yeni satırların hepsinde düğmeye basılsın mı?"},
+      {
+       "type": "forEach",
+       "selector": "<<liste>>",
+       "max": 500,
+       "steps": [
+        {"type": "save", "selector": "<<a>>", "item": true, "temp": true, "name": "kayıt"},
+        {
+         "type": "if",
+         "cond": {"kind": "new", "value": "kayıt"},
+         "steps": [{"type": "click", "selector": "<<dugme>>", "item": true}]
+        }
        ]
       }
      ]
@@ -848,7 +1138,13 @@
      "url": "<<url>>",
      "everyMin": "<<dk>>",
      "confirm": false,
-     "steps": [{"type": "if", "cond": {"kind": "text", "value": "<<yazi>>", "wait": 5}, "steps": [{"type": "notify", "text": "Göründü: <<yazi>>"}]}]
+     "steps": [
+      {
+       "type": "if",
+       "cond": {"kind": "text", "value": "<<yazi>>", "wait": 5},
+       "steps": [{"type": "notify", "text": "Göründü: <<yazi>>"}]
+      }
+     ]
     }
    },
    {
@@ -871,7 +1167,13 @@
       {
        "type": "if",
        "cond": {"kind": "exists", "value": "<<var>>", "wait": 20},
-       "steps": [{"type": "if", "cond": {"kind": "noText", "value": "<<yazi>>", "wait": 3}, "steps": [{"type": "notify", "text": "Artık görünmüyor: <<yazi>>"}]}]
+       "steps": [
+        {
+         "type": "if",
+         "cond": {"kind": "noText", "value": "<<yazi>>", "wait": 3},
+         "steps": [{"type": "notify", "text": "Artık görünmüyor: <<yazi>>"}]
+        }
+       ]
       }
      ]
     }
@@ -891,7 +1193,13 @@
      "url": "<<url>>",
      "everyMin": "<<dk>>",
      "confirm": false,
-     "steps": [{"type": "if", "cond": {"kind": "button", "value": "<<dugme>>", "wait": 5}, "steps": [{"type": "notify", "text": "Düğme açıldı: <<dugme>>"}]}]
+     "steps": [
+      {
+       "type": "if",
+       "cond": {"kind": "button", "value": "<<dugme>>", "wait": 5},
+       "steps": [{"type": "notify", "text": "Düğme açıldı: <<dugme>>"}]
+      }
+     ]
     }
    },
    {
@@ -911,7 +1219,11 @@
      "confirm": false,
      "steps": [
       {"type": "save", "selector": "<<deger>>", "name": "değer"},
-      {"type": "if", "cond": {"kind": "changed", "value": "değer"}, "steps": [{"type": "notify", "text": "Değişti: {{değer}}"}]}
+      {
+       "type": "if",
+       "cond": {"kind": "changed", "value": "değer"},
+       "steps": [{"type": "notify", "text": "Değişti: {{değer}}"}]
+      }
      ]
     }
    },
@@ -934,7 +1246,11 @@
      "confirm": false,
      "steps": [
       {"type": "save", "selector": "<<deger>>", "name": "fiyat"},
-      {"type": "if", "cond": {"kind": "below", "value": "{{fiyat}}", "than": "<<sinir>>"}, "steps": [{"type": "notify", "text": "<<sinir>> altına indi: {{fiyat}}"}]}
+      {
+       "type": "if",
+       "cond": {"kind": "below", "value": "{{fiyat}}", "than": "<<sinir>>"},
+       "steps": [{"type": "notify", "text": "<<sinir>> altına indi: {{fiyat}}"}]
+      }
      ]
     }
    },
@@ -957,7 +1273,11 @@
      "confirm": false,
      "steps": [
       {"type": "save", "selector": "<<deger>>", "name": "sayı"},
-      {"type": "if", "cond": {"kind": "above", "value": "{{sayı}}", "than": "<<sinir>>"}, "steps": [{"type": "notify", "text": "<<sinir>> üstüne çıktı: {{sayı}}"}]}
+      {
+       "type": "if",
+       "cond": {"kind": "above", "value": "{{sayı}}", "than": "<<sinir>>"},
+       "steps": [{"type": "notify", "text": "<<sinir>> üstüne çıktı: {{sayı}}"}]
+      }
      ]
     }
    },
@@ -987,7 +1307,11 @@
         {"type": "goto", "url": "{{oge.2}}"},
         {"type": "save", "selector": "h1", "name": "başlık"},
         {"type": "save", "selector": "<<deger>>", "name": "fiyat"},
-        {"type": "if", "cond": {"kind": "changed", "value": "fiyat"}, "steps": [{"type": "notify", "text": "{{oge.1}} fiyatı değişti: {{fiyat}}"}]}
+        {
+         "type": "if",
+         "cond": {"kind": "changed", "value": "fiyat"},
+         "steps": [{"type": "notify", "text": "{{oge.1}} fiyatı değişti: {{fiyat}}"}]
+        }
        ]
       }
      ]
@@ -1010,7 +1334,11 @@
      "confirm": false,
      "steps": [
       {"type": "save", "selector": "<<ilk>>", "name": "ilk"},
-      {"type": "if", "cond": {"kind": "changed", "value": "ilk"}, "steps": [{"type": "notify", "text": "Yeni kayıt: {{ilk}}"}]}
+      {
+       "type": "if",
+       "cond": {"kind": "changed", "value": "ilk"},
+       "steps": [{"type": "notify", "text": "Yeni kayıt: {{ilk}}"}]
+      }
      ]
     }
    },
@@ -1040,7 +1368,11 @@
          "cond": {"kind": "noText", "value": "{{oge.2}}", "wait": 0},
          "steps": [
           {"type": "sleep", "seconds": 5},
-          {"type": "if", "cond": {"kind": "noText", "value": "{{oge.2}}", "wait": 0}, "steps": [{"type": "notify", "text": "Sorun var: {{oge.1}}"}]}
+          {
+           "type": "if",
+           "cond": {"kind": "noText", "value": "{{oge.2}}", "wait": 0},
+           "steps": [{"type": "notify", "text": "Sorun var: {{oge.1}}"}]
+          }
          ]
         }
        ]
@@ -1077,6 +1409,71 @@
       }
      ]
     }
+   },
+   {
+    "id": "izle-liste",
+    "name": "Listeye eklenenler",
+    "about": "Listeye kaç yeni kayıt eklendiğini bildirir. İlk çalışmada listedekilerin hepsi yeni sayılır.",
+    "fields": [
+     {"key": "url", "kind": "url", "label": "Sayfanın adresi"},
+     {"key": "liste", "kind": "list", "label": "Satırlar", "hint": "Listedeki bir satıra tıkla"},
+     {"key": "a", "kind": "item", "label": "Satırı ayırt eden yazı", "hint": "Bir satırın içindeki yazıya tıkla"},
+     {"key": "dk", "kind": "number", "label": "Kaç dakikada bir", "default": "30"}
+    ],
+    "flow": {
+     "name": "Listeye eklenenler",
+     "goal": "Listeye kaç yeni kayıt eklendiğini bildirir. İlk çalışmada listedekilerin hepsi yeni sayılır.",
+     "url": "<<url>>",
+     "everyMin": "<<dk>>",
+     "confirm": false,
+     "steps": [
+      {
+       "type": "forEach",
+       "selector": "<<liste>>",
+       "max": 500,
+       "steps": [
+        {"type": "save", "selector": "<<a>>", "item": true, "temp": true, "name": "kayıt"},
+        {
+         "type": "if",
+         "cond": {"kind": "new", "value": "kayıt"},
+         "steps": [{"type": "calc", "name": "yeni", "formula": "{{yeni}} + 1"}]
+        }
+       ]
+      },
+      {"type": "calc", "name": "yeni", "formula": "{{yeni}} + 0"},
+      {
+       "type": "if",
+       "cond": {"kind": "above", "value": "{{yeni}}", "than": "0"},
+       "steps": [{"type": "notify", "text": "{{yeni}} yeni kayıt var."}]
+      }
+     ]
+    }
+   },
+   {
+    "id": "izle-mesai",
+    "name": "Mesai saatlerinde izle",
+    "about": "Hafta içi 09:00-18:00 arasında bakar, yazı görününce haber verir.",
+    "fields": [
+     {"key": "url", "kind": "url", "label": "Sayfanın adresi"},
+     {"key": "yazi", "kind": "text", "label": "Beklenen yazı"},
+     {"key": "dk", "kind": "number", "label": "Kaç dakikada bir", "default": "15"}
+    ],
+    "flow": {
+     "name": "Mesai saatlerinde izle",
+     "goal": "Hafta içi 09:00-18:00 arasında bakar, yazı görününce haber verir.",
+     "url": "<<url>>",
+     "everyMin": "<<dk>>",
+     "days": [1, 2, 3, 4, 5],
+     "hours": "09:00-18:00",
+     "confirm": false,
+     "steps": [
+      {
+       "type": "if",
+       "cond": {"kind": "text", "value": "<<yazi>>"},
+       "steps": [{"type": "notify", "text": "Göründü ({{saat}}): <<yazi>>"}]
+      }
+     ]
+    }
    }
   ]
  },
@@ -1089,11 +1486,7 @@
     "id": "limit-mesaj",
     "name": "Limit dolunca mesaj yaz",
     "about": "Limit dolunca açtığın sayfadaki kutuya hazır mesajını yazıp gönderir.",
-    "fields": [
-     {"key": "url", "kind": "url", "label": "Sayfanın adresi"},
-     {"key": "kutu", "kind": "css", "label": "Mesaj kutusu"},
-     {"key": "mesaj", "kind": "value", "label": "Mesaj"}
-    ],
+    "fields": [{"key": "url", "kind": "url", "label": "Sayfanın adresi"}, {"key": "kutu", "kind": "css", "label": "Mesaj kutusu"}, {"key": "mesaj", "kind": "value", "label": "Mesaj"}],
     "flow": {
      "name": "Limit dolunca mesaj yaz",
      "goal": "Limit dolunca açtığın sayfadaki kutuya hazır mesajını yazıp gönderir.",
@@ -1161,7 +1554,12 @@
        "steps": [
         {"type": "type", "selector": "<<kutu>>", "value": "{{oge}}", "clear": true, "submit": true},
         {"type": "sleep", "seconds": 3},
-        {"type": "while", "cond": {"kind": "button", "value": "<<dur>>", "wait": 1}, "max": 300, "steps": [{"type": "sleep", "seconds": 2}]},
+        {
+         "type": "while",
+         "cond": {"kind": "button", "value": "<<dur>>", "wait": 1},
+         "max": 300,
+         "steps": [{"type": "sleep", "seconds": 2}]
+        },
         {"type": "save", "selector": "<<cevap>>", "name": "cevap"}
        ]
       }
@@ -1182,7 +1580,12 @@
      "url": "<<url>>",
      "keepTab": true,
      "steps": [
-      {"type": "while", "cond": {"kind": "button", "value": "<<dur>>", "wait": 5}, "max": 1000, "steps": [{"type": "sleep", "seconds": 5}]},
+      {
+       "type": "while",
+       "cond": {"kind": "button", "value": "<<dur>>", "wait": 5},
+       "max": 1000,
+       "steps": [{"type": "sleep", "seconds": 5}]
+      },
       {"type": "notify", "text": "Cevap bitti."}
      ]
     }
@@ -1208,7 +1611,13 @@
      "goal": "Her gün sayfayı açıp düğmeye basar; bugün basıldıysa geçer.",
      "url": "<<url>>",
      "dailyAt": "<<saat>>",
-     "steps": [{"type": "if", "cond": {"kind": "button", "value": "<<dugme>>", "wait": 5}, "steps": [{"type": "click", "text": "<<dugme>>"}, {"type": "sleep", "seconds": 2}]}]
+     "steps": [
+      {
+       "type": "if",
+       "cond": {"kind": "button", "value": "<<dugme>>", "wait": 5},
+       "steps": [{"type": "click", "text": "<<dugme>>"}, {"type": "sleep", "seconds": 2}]
+      }
+     ]
     }
    },
    {

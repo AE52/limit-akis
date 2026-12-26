@@ -107,6 +107,10 @@ fn api(name: &str, mut b: Value) -> Result<Value, &'static str> {
             edit::remove(b["id"].as_str().ok_or("bad_request")?).map_err(fault)?;
             json!({})
         }
+        "forget" => {
+            edit::forget(b["id"].as_str().ok_or("bad_request")?).map_err(disk)?;
+            json!({})
+        }
         // Bağlı MCP'si olmayan yapay zekâya elle verilecek hata raporu.
         "report" => {
             let f = store::flows().map_err(disk)?.into_iter().find(|f| b["id"] == f.id.as_str()).ok_or("bad_request")?;

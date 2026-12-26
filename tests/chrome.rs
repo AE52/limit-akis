@@ -65,6 +65,8 @@ fn site(asked: Arc<Mutex<Vec<String>>>) -> String {
         let body = if let Some(q) = url.strip_prefix("/ara?q=") {
             asked.lock().unwrap().push(q.into());
             "<h1 id=sonuc>Bulundu</h1><a href='/?p=1'>Liste</a>".to_string()
+        } else if url == "/menu" {
+            "<select id=renk style='display:block;height:40px;width:300px'><option>Seç<option>Kırmızı<option>Mavi</select><a target=_blank href=/urun/9 style='display:block;height:40px;width:300px'>Dokuz</a>".to_string()
         } else if let Some(n) = url.strip_prefix("/urun/") {
             format!("<h1 id=baslik style='margin:10px 0;height:40px'>Ürün {n}</h1><p id=fiyat style='height:60px'>{n}0 TL</p>")
         } else {
@@ -413,6 +415,63 @@ fn set_is_filled_by_clicking_and_chains() {
     p.js("api('remove',{id:'iki'}).then(()=>1),1");
     sleep(Duration::from_secs(1));
     assert!(read(&dir, "history.json")["iki"].is_null() && read(&dir, "results.json")["iki"].is_null(), "akışla birlikte verisi de silinmeli");
+    drop(p);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Menü, bağlantı adresi ve aynı sekmede açma panelden kaydedilir; ikinci akış o adresleri gezer ve yalnız yenileri işler.
+#[test]
+#[ignore = "açık Chrome ve Rustca Chrome Köprüsü ister"]
+fn menus_links_and_new_records_from_the_panel() {
+    let base = site(Arc::new(Mutex::new(vec![])));
+    let (p, dir) = start("yeni");
+    p.press("$('new')");
+    p.js(&format!("cur.profile='',$('name').value='Kaynak',$('name').onchange(),$('url').value='{base}/menu',$('url').onchange(),1"));
+    p.idle();
+    p.press("$('cap')");
+    p.until("!!view");
+    let press = |a: &str| p.press(&format!("document.querySelector('[data-a={a}]')"));
+    p.mark(60, 20);
+    assert_eq!(p.js("[document.querySelector('[data-a=select]').hidden,target.menu]"), json!([false, true]));
+    p.js("$('val').value='mavi',1");
+    press("select");
+    p.mark(60, 20);
+    p.js("$('attr').value='value',$('sname').value='renk',1");
+    press("save");
+    p.mark(60, 60);
+    p.js("$('attr').value='href',$('sname').value='adres',1");
+    press("save");
+    p.mark(60, 60);
+    assert_eq!(p.js("document.querySelector('[data-a=select]').hidden"), true);
+    p.js("$('here').checked=true,1");
+    press("click");
+    p.mark(30, 20);
+    assert_eq!(p.js("target.label"), "Ürün 9", "sayfa kayıt sekmesinde açılmalı");
+    p.js("$('sname').value='ad',1");
+    press("save");
+    p.press("$('end')");
+    p.press("$('run')");
+    wait_runs(&dir, 1);
+    let id = p.js("cur.id").as_str().unwrap().to_string();
+    assert_eq!(read(&dir, "results.json")[&id], json!({"renk": ["Mavi"], "adres": [format!("{base}/urun/9")], "ad": ["Ürün 9"]}));
+
+    // Günler ve çoğaltma: kopya kendiliğinden başlamaz.
+    p.js("cur.event='x',$('days').querySelectorAll('input')[4].click(),$('hours').value='9-18',$('hours').onchange(),1");
+    p.idle();
+    assert_eq!(p.js("[cur.days,cur.hours]"), json!([[5], ""]), "bozuk saat aralığı kaydedilmez");
+    p.press("$('dup')");
+    assert_eq!(p.js("[S.flows.length,cur.name,cur.event,cur.days,cur.steps.length]"), json!([2, "Kaynak (kopya)", "", [5], 5]));
+
+    p.js("cur.steps=[{type:'forSaved',name:'adres',flow:'Kaynak',skipErrors:false,steps:[{type:'goto',url:'{{oge}}'},{type:'save',selector:'#baslik',temp:true,name:'k'},{type:'if',cond:{kind:'new',value:'k',wait:0},steps:[{type:'save',selector:'#fiyat',name:'fiyat'}],otherwise:[]}]}],save().then(()=>{draw()}),1");
+    p.until("!$('forget').hidden");
+    let two = p.js("cur.id").as_str().unwrap().to_string();
+    let run = || { let n = runs(&dir); assert!(command(&dir).args(["calistir", &two]).status().unwrap().success()); wait_runs(&dir, n + 1); read(&dir, "runs.json")[0]["stats"]["1.3.1"]["runs"].clone() };
+    assert_eq!((run(), run()), (json!(1), Value::Null), "aynı kayıt ikinci kez işlenmez");
+    p.js("window.confirm=()=>true,1");
+    p.press("$('forget')");
+    assert_eq!(run(), json!(1), "unutunca yeniden yeni sayılır");
+    p.press("$('del')");
+    assert!(read(&dir, "seen.json")[&two].is_null());
     drop(p);
     std::fs::remove_dir_all(&dir).unwrap();
 }

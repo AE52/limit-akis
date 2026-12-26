@@ -1,14 +1,16 @@
 //! Adımları ve iç içe döngüleri yürütür. Dışarı verdiği hatalarda yalnız adım yolu ve kod vardır.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value, json};
 
 use crate::bridge::{Browser, code_of};
+use crate::calc::{calc, show};
 use crate::flow::{Cond, CondKind, Flow, Step, Target};
+use crate::{store, when};
 
 const PAGE: &str = include_str!("page.js");
 const MARKED: &str = "[data-limit-akis]";
@@ -51,8 +53,25 @@ pub struct Outcome {
     pub stats: Map<String, Value>,
     /// Kaydedilen metinler, öğesine göre; sonraki çalışmanın "değişti mi" koşulu için.
     pub memory: Map<String, Value>,
+    /// Bu çalışmada işlenen yeni kayıtlar: ad ve metin.
+    pub done: Vec<(String, String)>,
     /// Son 40 adım: yol, süre, hata kodu.
     pub trace: VecDeque<Value>,
+}
+
+/// Akışın önceki çalışmalardan bildikleri.
+#[derive(Default)]
+pub struct Past {
+    /// Önceki çalışmanın memory'si.
+    pub memory: Value,
+    /// Daha önce işlenmiş kayıtlar: ad ve metin.
+    pub seen: HashSet<(String, String)>,
+    /// Öteki akışların son kaydettikleri, akış adına göre.
+    pub tables: Value,
+}
+
+impl From<Value> for Past {
+    fn from(memory: Value) -> Self { Self { memory, ..Self::default() } }
 }
 
 pub struct Engine<'a> {
@@ -63,14 +82,13 @@ pub struct Engine<'a> {
     pub vars: HashMap<String, String>,
     pub patience: Duration,
     pub outcome: Outcome,
-    /// Önceki çalışmanın memory'si.
-    pub previous: Value,
+    pub past: Past,
     seen: RefCell<Value>,
 }
 
 impl<'a> Engine<'a> {
     pub fn new(browser: &'a dyn Browser, host: &'a dyn Host, tab: i64) -> Self {
-        Self { browser, host, tab, chain: vec![], vars: HashMap::new(), patience: Duration::from_secs(20), outcome: Outcome::default(), previous: Value::Null, seen: RefCell::default() }
+        Self { browser, host, tab, chain: vec![], vars: HashMap::new(), patience: Duration::from_secs(20), outcome: Outcome::default(), past: Past::default(), seen: RefCell::default() }
     }
 
     fn call(&self, method: &str, mut params: Value) -> Result<Value, End> {
@@ -170,7 +188,11 @@ impl<'a> Engine<'a> {
             CondKind::Changed => {
                 let now = self.vars.get(&c.value).ok_or(End::Fail("unknown_var"))?;
                 // İlk çalışmada karşılaştıracak bir şey yok: değişmemiş sayılır.
-                return Ok(self.previous[self.memory_key(&c.value)].as_str().is_some_and(|old| old != now));
+                return Ok(self.past.memory[self.memory_key(&c.value)].as_str().is_some_and(|old| old != now));
+            }
+            CondKind::New => {
+                let now = self.vars.get(&c.value).ok_or(End::Fail("unknown_var"))?;
+                return Ok(!now.is_empty() && !self.past.seen.contains(&(c.value.clone(), now.clone())));
             }
             CondKind::Below | CondKind::Above => {
                 let n = |t: &str| self.fill(t, false).and_then(|t| number(&t).ok_or(End::Fail("not_a_number")));
@@ -191,15 +213,16 @@ impl<'a> Engine<'a> {
         format!("{name}|{}|{}", self.vars.get("oge").map_or("", String::as_str), at.join("."))
     }
 
-    /// {{oge}}, {{oge.2}}, {{sira}} ve kaydedilmiş {{ad}} değerlerini yerine koyar.
+    /// {{oge}}, {{oge.2}}, {{sira}}, {{bugun}}, {{saat}} ve kaydedilmiş {{ad}} değerlerini yerine koyar.
     fn fill(&self, template: &str, in_url: bool) -> Result<String, End> {
         let encode = in_url && !template.trim_start().starts_with("{{");
         let (mut out, mut rest) = (String::new(), template);
         while let Some((before, after)) = rest.split_once("{{") {
             let Some((name, tail)) = after.split_once("}}") else { break };
-            let value = self.vars.get(name.trim()).ok_or(End::Fail("unknown_var"))?;
+            let name = name.trim();
+            let value = self.vars.get(name).cloned().or_else(|| when::value(name, store::now())).ok_or(End::Fail("unknown_var"))?;
             out.push_str(before);
-            if encode { out.push_str(&percent(value)) } else { out.push_str(value) }
+            if encode { out.push_str(&percent(&value)) } else { out.push_str(&value) }
             rest = tail;
         }
         Ok(out + rest)
@@ -211,6 +234,31 @@ impl<'a> Engine<'a> {
         for (i, col) in line.split(['\t', ';']).enumerate() {
             self.vars.insert(format!("oge.{}", i + 1), col.trim().into());
         }
+    }
+
+    fn keep(&mut self, name: &str, text: String, row: bool) {
+        self.outcome.memory.insert(self.memory_key(name), text.clone().into());
+        if row {
+            let column = self.outcome.out.entry(name).or_insert_with(|| json!([]));
+            column.as_array_mut().unwrap().push(text.clone().into());
+        }
+        self.vars.insert(name.into(), text);
+    }
+
+    /// Satırların her biri: {{oge}} istenen sütun, {{oge.AD}} aynı satırdaki öteki sütunlar.
+    fn saved_rows(&self, name: &str, flow: &str) -> Result<Vec<Vec<(String, String)>>, End> {
+        let table = if flow.is_empty() { Some(&self.outcome.out) } else { self.past.tables[flow].as_object() };
+        let table = table.ok_or(End::Fail("no_data"))?;
+        let cell = |v: &Value, i: usize| v.get(i).and_then(Value::as_str).unwrap_or_default().to_string();
+        let column = table.get(name).ok_or(End::Fail("no_data"))?;
+        let row = |i| table.iter().map(|(k, v)| (format!("oge.{k}"), cell(v, i))).chain([("oge".to_string(), cell(column, i))]).collect();
+        Ok((0..column.as_array().map_or(0, Vec::len)).filter(|&i| !cell(column, i).trim().is_empty()).map(row).collect())
+    }
+
+    /// Dıştaki listenin öğesi geri gelir; içeride kaydedilen değerler kalır.
+    fn restore_item(&mut self, outer: HashMap<String, String>) {
+        self.vars.retain(|k, _| !k.starts_with("oge"));
+        self.vars.extend(outer.into_iter().filter(|(k, _)| k.starts_with("oge")));
     }
 
     pub fn steps(&mut self, steps: &[Step], prefix: &str) -> Done {
@@ -332,10 +380,10 @@ impl<'a> Engine<'a> {
 
     fn step(&mut self, s: &Step, path: &str) -> Done {
         match s {
-            Step::Click { target } => {
+            Step::Click { target, here } => {
                 let at = self.locate(target, false)?;
                 let real = at["js"] == false;
-                self.js("arm", json!([]))?;
+                self.js("arm", json!([here]))?;
                 self.call("click", at)?;
                 self.rest(Duration::from_millis(500))?;
                 // Sayfa o anda değişiyorsa sorulamaz: tıklama ulaşmış demektir.
@@ -348,7 +396,12 @@ impl<'a> Engine<'a> {
             Step::Type { target, value, clear, submit } => {
                 let text = self.fill(value, false)?;
                 let at = self.locate(target, true)?;
-                if at["js"] == true {
+                // Takvim ve saat alanları tuşla yazılınca tarayıcının diline göre davranır.
+                let dated = self.js("dated", json!([text]))?;
+                if dated == "bad" {
+                    return Err(End::Fail("bad_date"));
+                }
+                if at["js"] == true || dated == true {
                     self.js("focus", json!([]))?;
                 } else {
                     self.call("click", at)?;
@@ -356,24 +409,54 @@ impl<'a> Engine<'a> {
                 if *submit {
                     self.js("arm", json!([]))?;
                 }
-                self.call("type", json!({"text": text, "clear": clear, "submit": submit}))?;
+                if dated != true {
+                    self.call("type", json!({"text": text, "clear": clear, "submit": submit}))?;
+                } else if *submit {
+                    self.call("key", json!({"key": "enter"}))?;
+                }
                 if *submit {
                     self.rest(Duration::from_millis(500))?;
                     self.arrived()?;
                 }
                 Ok(())
             }
-            Step::Save { target, name } => {
+            Step::Save { target, name, attr, temp } => {
                 if target.selector.is_none() && target.text.is_none() {
                     return Err(End::Fail("element_not_found"));
                 }
                 self.locate(target, false)?;
-                let r = self.call("text", json!({"selector": MARKED, "links": false, "fields": false}))?;
-                let text = r["text"].as_str().unwrap_or_default().trim().to_string();
-                self.vars.insert(name.clone(), text.clone());
-                self.outcome.memory.insert(self.memory_key(name), text.clone().into());
-                let column = self.outcome.out.entry(name.clone()).or_insert_with(|| json!([]));
-                column.as_array_mut().unwrap().push(text.into());
+                let text = if attr.is_empty() {
+                    self.call("text", json!({"selector": MARKED, "links": false, "fields": false}))?["text"].take()
+                } else {
+                    self.js("attr", json!([attr]))?
+                };
+                let text = text.as_str().ok_or(End::Fail("no_attribute"))?.trim().to_string();
+                self.keep(name, text, !temp);
+                Ok(())
+            }
+            Step::Select { target, value } => {
+                let value = self.fill(value, false)?;
+                self.locate(target, true)?;
+                self.js("arm", json!([]))?;
+                // Seçenekler sonradan yüklenebilir.
+                if !self.poll(self.patience, || Ok(self.js("choose", json!([value]))? == true))? {
+                    return Err(End::Fail("option_not_found"));
+                }
+                self.rest(Duration::from_millis(500))?;
+                self.arrived()
+            }
+            Step::Calc { name, formula, keep } => {
+                // Toplanan değer ilk turda henüz yoktur: 0 sayılır.
+                let n = calc(formula, |v| match self.vars.get(v) {
+                    Some(t) => number(t).ok_or("not_a_number"),
+                    None if v == name => Ok(0.0),
+                    None => Err("unknown_var"),
+                });
+                let n = n.map_err(End::Fail)?;
+                if !n.is_finite() {
+                    return Err(End::Fail("not_a_number"));
+                }
+                self.keep(name, show(n), *keep);
                 Ok(())
             }
             Step::Key { key } => self.call("key", json!({"key": key})).map(drop),
@@ -428,9 +511,21 @@ impl<'a> Engine<'a> {
                         break;
                     }
                 }
-                // Dıştaki listenin öğesi geri gelir; içeride kaydedilen değerler kalır.
-                self.vars.retain(|k, _| !k.starts_with("oge"));
-                self.vars.extend(outer.into_iter().filter(|(k, _)| k.starts_with("oge")));
+                self.restore_item(outer);
+                r.map(drop)
+            }
+            Step::ForSaved { name, flow, skip_errors, steps } => {
+                let outer = self.vars.clone();
+                let mut r = Ok(true);
+                for (i, row) in self.saved_rows(name, flow)?.into_iter().enumerate() {
+                    self.vars.retain(|k, _| !k.starts_with("oge"));
+                    self.vars.extend(row);
+                    r = self.turn(steps, path, i + 1, *skip_errors);
+                    if !matches!(r, Ok(true)) {
+                        break;
+                    }
+                }
+                self.restore_item(outer);
                 r.map(drop)
             }
             Step::While { cond, max, skip_errors, steps } => {
@@ -462,6 +557,19 @@ impl<'a> Engine<'a> {
                 Ok(())
             }
             Step::If { cond, steps, otherwise } => {
+                if cond.kind == CondKind::New {
+                    let item = (cond.value.clone(), self.vars.get(&cond.value).cloned().unwrap_or_default());
+                    if self.holds(cond)? {
+                        let r = self.steps(steps, &format!("{path}."));
+                        // Yarıda kalan kayıt sonraki çalışmada yeniden denenir.
+                        if !matches!(r, Err(End::Fail(_))) {
+                            self.past.seen.insert(item.clone());
+                            self.outcome.done.push(item);
+                        }
+                        return r;
+                    }
+                    return self.steps(otherwise, &format!("{path}.değilse."));
+                }
                 if self.holds(cond)? { self.steps(steps, &format!("{path}.")) } else { self.steps(otherwise, &format!("{path}.değilse.")) }
             }
             Step::Break => Err(End::Break),
@@ -475,8 +583,8 @@ fn saves(steps: &[Step]) -> Vec<&str> {
     let mut all = vec![];
     for s in steps {
         match s {
-            Step::Save { name, .. } => all.push(name.as_str()),
-            Step::Repeat { steps, .. } | Step::ForEach { steps, .. } | Step::ForList { steps, .. } | Step::While { steps, .. } | Step::Retry { steps, .. } => all.extend(saves(steps)),
+            Step::Save { name, temp: false, .. } | Step::Calc { name, keep: true, .. } => all.push(name.as_str()),
+            Step::Repeat { steps, .. } | Step::ForEach { steps, .. } | Step::ForList { steps, .. } | Step::ForSaved { steps, .. } | Step::While { steps, .. } | Step::Retry { steps, .. } => all.extend(saves(steps)),
             Step::If { steps, otherwise, .. } => {
                 all.extend(saves(steps));
                 all.extend(saves(otherwise));
@@ -491,7 +599,7 @@ fn saves(steps: &[Step]) -> Vec<&str> {
 
 /// Yeniden denemenin ya da turu atlamanın çözmeyeceği hatalar.
 fn fatal(code: &str) -> bool {
-    matches!(code, "cancelled" | "declined" | "step_limit" | "tab_closed" | "stopped" | "chrome_not_connected" | "chrome_disconnected" | "blocked_site" | "no_item" | "unknown_var")
+    matches!(code, "cancelled" | "declined" | "step_limit" | "tab_closed" | "stopped" | "chrome_not_connected" | "chrome_disconnected" | "blocked_site" | "no_item" | "unknown_var" | "no_data" | "bad_formula")
 }
 
 fn secs(s: f64) -> Duration {
@@ -534,8 +642,8 @@ pub fn unfilled(flow: &Flow) -> bool {
     text.contains("DOLDUR:") || text.contains("[[gizli:")
 }
 
-/// previous: önceki çalışmanın memory'si. leave_open: hata olursa sekme, kullanıcı baksın diye açık kalır.
-pub fn run_flow(browser: &dyn Browser, host: &dyn Host, flow: &Flow, previous: Value, leave_open: bool) -> Outcome {
+/// leave_open: hata olursa sekme, kullanıcı baksın diye açık kalır.
+pub fn run_flow(browser: &dyn Browser, host: &dyn Host, flow: &Flow, past: impl Into<Past>, leave_open: bool) -> Outcome {
     // İçe aktarılan akışta doldurulmamış yer varsa hiç başlama.
     if unfilled(flow) {
         return Outcome { step: "0".into(), code: "needs_value", ..Outcome::default() };
@@ -545,7 +653,7 @@ pub fn run_flow(browser: &dyn Browser, host: &dyn Host, flow: &Flow, previous: V
         Err(e) => return Outcome { step: "0".into(), code: code_of(&e), ..Outcome::default() },
     };
     let mut e = Engine::new(browser, host, tab);
-    e.previous = previous;
+    e.past = past.into();
     // Döngü dışındaki "çık", akışı bitirir.
     match e.steps(&flow.steps, "") {
         Err(End::Fail(c)) => e.outcome.code = c,

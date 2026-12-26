@@ -5,9 +5,10 @@ use std::collections::BTreeSet;
 use serde_json::{Map, Value, json};
 
 use crate::flow::{Flow, Step};
+use crate::{calc, store, when};
 
 pub const PROMPT: &str = include_str!("../PROMPT.md");
-const KEYS: [&str; 13] = ["name", "goal", "url", "steps", "enabled", "everyMin", "dailyAt", "event", "cooldownMin", "keepTab", "keepHistory", "then", "confirm"];
+const KEYS: [&str; 15] = ["name", "goal", "url", "steps", "enabled", "everyMin", "dailyAt", "days", "hours", "event", "cooldownMin", "keepTab", "keepHistory", "then", "confirm"];
 
 #[derive(Default)]
 struct Check {
@@ -50,6 +51,14 @@ pub fn parse(text: &str) -> Result<Flow, Vec<String>> {
     if let Some(f) = &flow && !f.daily_at.is_empty() && f.daily_time().is_none() {
         c.errors.push("dailyAt: \"SS:DD\" biçiminde olmalı, ör. \"09:30\"".into());
     }
+    if let Some(f) = &flow {
+        if !f.hours.is_empty() && f.window().is_none() {
+            c.errors.push("hours: \"SS:DD-SS:DD\" biçiminde olmalı, ör. \"09:00-18:00\"".into());
+        }
+        if f.days.iter().any(|d| !(1..=7).contains(d)) {
+            c.errors.push("days: 1 (pazartesi) ile 7 (pazar) arasında sayılar olmalı".into());
+        }
+    }
     match flow {
         // Başkasının yazdığı akış, tetikleyicisi olsa da sormadan başlamaz.
         Some(f) if c.errors.is_empty() => Ok(Flow { confirm: true, profile: String::new(), ..f }),
@@ -86,13 +95,13 @@ impl Check {
         let known = serde_json::to_value(&step).unwrap_or_default();
         for (part, own, known) in [("", &own, &known), ("cond.", &own["cond"], &known["cond"])] {
             for (k, x) in own.as_object().into_iter().flatten() {
-                if known.get(k).is_none() && !x.is_null() {
+                if known.get(k).is_none() && !x.is_null() && x != false && x != "" {
                     self.errors.push(format!("{at}.{part}{k}: bu adımda böyle bir alan yok"));
                 }
             }
         }
         let kind = v["type"].as_str().unwrap_or_default();
-        if matches!(kind, "click" | "type" | "save") {
+        if matches!(kind, "click" | "type" | "save" | "select") {
             let given = |k: &str| v[k].is_string() && (v[k] != "" || (k == "selector" && v["item"] == true));
             if !given("selector") && !given("text") && !(v["x"].is_number() && v["y"].is_number()) {
                 self.errors.push(format!("{at}: text ya da selector gerekli"));
@@ -111,23 +120,39 @@ impl Check {
             self.url(&v["url"], &format!("{at}.url"));
         }
         if !matches!(kind, "click" | "save") {
-            let texts = [&v["value"], &v["url"], &v["cond"]["value"], &v["cond"]["than"], if kind == "type" { &Value::Null } else { &v["text"] }];
+            let texts = [&v["value"], &v["url"], &v["cond"]["value"], &v["cond"]["than"], if matches!(kind, "type" | "select") { &Value::Null } else { &v["text"] }];
             for t in texts.into_iter().filter_map(Value::as_str) {
                 self.vars(t, at, inside);
             }
         }
         match v["cond"]["kind"].as_str() {
             Some("changed") if !self.saved.contains(v["cond"]["value"].as_str().unwrap_or_default()) => self.errors.push(format!("{at}.cond: changed için value, daha önce save ile kaydedilen ad olmalı")),
+            Some("new") if kind != "if" => self.errors.push(format!("{at}.cond: new yalnız if içinde olur")),
+            Some("new") if !self.saved.contains(v["cond"]["value"].as_str().unwrap_or_default()) => self.errors.push(format!("{at}.cond: new için value, daha önce save ile kaydedilen ad olmalı")),
             Some("below" | "above") if v["cond"]["than"].as_str().is_none_or(str::is_empty) => self.errors.push(format!("{at}.cond: than gerekli, ör. \"500\"")),
             _ => {}
         }
-        if let Some(name) = v["name"].as_str() {
+        if kind == "calc" {
+            let (own, formula) = (v["name"].as_str().unwrap_or_default(), v["formula"].as_str().unwrap_or_default());
+            let mut names = vec![];
+            if own.is_empty() || calc::calc(formula, |n| { names.push(n.to_string()); Ok(1.0) }).is_err() {
+                self.errors.push(format!("{at}: name ve formula gerekli; formula yalnız sayı, {{{{ad}}}}, + - * / ve parantez içerir"));
+            }
+            for n in names.iter().filter(|n| *n != own) {
+                self.vars(&format!("{{{{{n}}}}}"), at, inside);
+            }
+        }
+        if kind == "forSaved" {
+            if v["flow"].as_str().is_none_or(str::is_empty) && !self.saved.contains(v["name"].as_str().unwrap_or_default()) {
+                self.errors.push(format!("{at}: name, daha önce save ile kaydedilen ad olmalı; başka akışın kaydı için flow'a o akışın adını yaz"));
+            }
+        } else if let Some(name) = v["name"].as_str() {
             self.saved.insert(name.into());
         }
         let inner = Inside {
             each: inside.each || kind == "forEach",
-            list: inside.list || kind == "forList",
-            turn: inside.turn || matches!(kind, "repeat" | "forEach" | "forList" | "while"),
+            list: inside.list || matches!(kind, "forList" | "forSaved"),
+            turn: inside.turn || matches!(kind, "repeat" | "forEach" | "forList" | "forSaved" | "while"),
         };
         for k in ["steps", "otherwise"] {
             let Some(list) = v[k].as_array() else { continue };
@@ -143,7 +168,7 @@ impl Check {
             let ok = match name {
                 "sira" => inside.turn,
                 n if n == "oge" || n.starts_with("oge.") => inside.list,
-                n => self.saved.contains(n),
+                n => self.saved.contains(n) || when::value(n, store::now()).is_some(),
             };
             if !ok {
                 self.errors.push(format!("{at}: {{{{{name}}}}} burada tanımlı değil"));

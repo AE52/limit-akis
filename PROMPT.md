@@ -20,6 +20,8 @@ Sen bir tarayıcı otomasyonu yazarısın. Benim anlattığım işi, "Limit Akı
 | `enabled` | `true`: Claude Code limiti dolunca çalışır |
 | `everyMin` | Bu kadar dakikada bir çalışır; 0 kapalı |
 | `dailyAt` | Her gün bu saatte çalışır, `"09:30"`; `""` kapalı |
+| `days` | Saatli çalışma yalnız bu günlerde: `[1,2,3,4,5]` hafta içi (1 pazartesi, 7 pazar); `[]` her gün |
+| `hours` | `everyMin` yalnız bu saatlerde çalışır, `"09:00-18:00"`; `""` bütün gün |
 | `event` | Başka bir program `limit-akis olay AD` dediğinde çalışır; `""` kapalı |
 | `cooldownMin` | Limit ya da olayla iki çalışma arasındaki en az dakika (60) |
 | `keepTab` | `true`: iş bitince sekme açık kalır |
@@ -30,9 +32,9 @@ Tetikleyici istemediysem hiçbirini yazma; elle çalıştırırım.
 
 # Hedef
 
-`click`, `type` ve `save` adımları hedefi şunlardan biriyle bulur:
+`click`, `type`, `select` ve `save` adımları hedefi şunlardan biriyle bulur:
 
-- `"text": "Gönder"`: ekranda görünen yazı. `type` için alanın etiketi ya da içindeki soluk yazı.
+- `"text": "Gönder"`: ekranda görünen yazı. `type` ve `select` için alanın etiketi ya da içindeki soluk yazı.
 - `"selector": "#gonder"`: CSS seçici. Birden çok öğe uyarsa ilk görünen kullanılır.
 
 `"item": true` eklenirse hedef, içinde bulunulan `forEach` döngüsünün o turdaki öğesinin içinde aranır. Öğenin kendisi için `"selector": ""` yaz. İsteğe bağlı `label`, panelde görünen kısa addır. Program hedefi 20 saniyeye kadar bekler; öncesine `sleep` koyma.
@@ -41,9 +43,11 @@ Tetikleyici istemediysem hiçbirini yazma; elle çalıştırırım.
 
 | Adım | Örnek |
 | :- | :- |
-| Tıkla | `{"type":"click","text":"Giriş"}` |
-| Yaz | `{"type":"type","text":"Ara","value":"kitap","clear":true,"submit":true}`; `clear` önce alanı temizler, `submit` sonunda Enter'a basar |
-| Metni kaydet | `{"type":"save","selector":"h1","name":"baslik"}`; döngüde her tur yeni bir satır ekler |
+| Tıkla | `{"type":"click","text":"Giriş"}`; sayfa yeni sekmede açılıyorsa `"here":true` ekle: aynı sekmede açılır, `back` ile dönülür |
+| Yaz | `{"type":"type","text":"Ara","value":"kitap","clear":true,"submit":true}`; `clear` önce alanı temizler, `submit` sonunda Enter'a basar. Takvim alanına `gg.aa.yyyy`, saat alanına `SS:DD` yaz |
+| Açılır menüden seç | `{"type":"select","text":"Şehir","value":"Ankara"}`; yalnız gerçek `<select>` için, `value` seçeneğin görünen yazısı. Sitenin kendi çizdiği menüde iki `click` kullan |
+| Metni kaydet | `{"type":"save","selector":"h1","name":"baslik"}`; döngüde her tur yeni bir satır ekler. `"attr":"href"` yazı yerine bağlantı adresini, `src` resim adresini, `value` alanın içindekini alır. `"temp":true` satır eklemez, yalnız `{{ad}}` olarak hatırlar |
+| Hesapla | `{"type":"calc","name":"toplam","formula":"{{toplam}} + 1"}`; sayı, `{{ad}}`, `+ - * /` ve parantez. Kendi adı ilk turda 0'dır. Sonuç `{{toplam}}` olur, `"keep":true` satır olarak da kaydeder |
 | Tuşa bas | `{"type":"key","key":"escape"}`; enter, tab, escape, space, backspace, delete, arrowdown, arrowup, arrowleft, arrowright, pagedown, pageup, home, end |
 | Adrese git | `{"type":"goto","url":"https://ornek.com/ara?q={{oge}}"}` |
 | Metni bekle | `{"type":"waitText","text":"Kaydedildi"}`; en çok 45 sn |
@@ -62,6 +66,7 @@ Hepsi iç içe yazılabilir. `skipErrors: true` hata veren turu atlar, akışı 
 | Sayılı tekrar | `{"type":"repeat","times":3,"steps":[…]}` |
 | Sayfadaki her öğe | `{"type":"forEach","selector":"table tbody tr","max":100,"steps":[…]}` |
 | Liste | `{"type":"forList","items":"elma;5\narmut;3","steps":[…]}`; her satır bir tur, sütunlar `;` ile ayrılır |
+| Kaydedilen her değer | `{"type":"forSaved","name":"adres","flow":"Bağlantıları topla","steps":[…]}`; `flow` başka bir akışın adıdır, onun son çalışmasının `adres` sütununu gezer. Bu akışta daha önce kaydedilen sütun için `flow` yazma. Değer `{{oge}}`, aynı satırdaki öteki sütun `{{oge.AD}}` |
 | Koşul sürdükçe | `{"type":"while","cond":{"kind":"exists","value":"#sonraki"},"max":50,"steps":[…]}` |
 | Başarana kadar dene | `{"type":"retry","times":3,"delay":2,"steps":[…]}` |
 | Koşul | `{"type":"if","cond":{…},"steps":[…],"otherwise":[…]}` |
@@ -72,9 +77,11 @@ Hepsi iç içe yazılabilir. `skipErrors: true` hata veren turu atlar, akışı 
 Kaydedilen değerle ilgili koşullar beklemez, önce `save` ister:
 
 - `{"kind":"changed","value":"fiyat"}`: `fiyat` adıyla kaydedilen metin, önceki çalışmadakinden farklı. İlk çalışmada yanlıştır. `save` ile aynı döngünün içinde olmalı.
+- `{"kind":"new","value":"kod"}`: `kod` adıyla kaydedilen metin önceki çalışmalarda hiç işlenmedi. Yalnız `if` içinde. `steps` hatasız bitince işlenmiş sayılır, yarıda kalırsa sonraki çalışmada yeniden denenir. İlk çalışmada hepsi yenidir. Önce `"temp":true` ile kaydet ki eski satırlar tabloya girmesin.
 - `{"kind":"below","value":"{{fiyat}}","than":"500"}` ve `above`: metindeki ilk sayı 500'den küçük / büyük. "1.234,50 TL" gibi yazılışları okur.
 
 - `forEach` içinde başka sayfaya gidiliyorsa turun sonunda `back` ile listeye dön.
+- Liste, geri dönünce başa sarıyorsa ya da ayrıntılar çoksa: önce `forEach` ile adresleri (`attr: "href"`) kaydet, sonra `forSaved` ile `goto` `{{oge}}`.
 - İşlendikçe listeden kaybolan öğelerde (arşivle, sil) `forEach` kullanma; `while` ile hep ilk öğeyi işle.
 - Sayfa sayfa gezmek için: dışta `repeat`, içinde `forEach`, sonunda "sonraki" için `if` (`button` koşulu) ile `click`, yoksa `break`.
 - Sayfalamada "sonraki" yoksa mutlaka `break`: yoksa son sayfa yeniden işlenir.
@@ -85,6 +92,8 @@ Kaydedilen değerle ilgili koşullar beklemez, önce `save` ister:
 - "Şu olana kadar bekle ve yenile" için: `while` + `sleep` + `reload`.
 
 # Değişkenler
+
+`{{bugun}}` bugünün tarihi (26.12.2026), `{{bugun-7}}` 7 gün öncesi, `{{bugun+1|yyyy-aa-gg}}` başka biçimde (`gg`, `aa`, `yyyy`), `{{saat}}` şu anki saat (14:05).
 
 `value`, `url`, `cond.value`, `cond.than` alanlarında ve `waitText`, `approve`, `notify` adımlarının `text` alanında kullanılır: `{{oge}}` listedeki satır, `{{oge.1}}` `{{oge.2}}` sütunları, `{{sira}}` döngünün tur numarası, `{{ad}}` daha önce `save` ile `name: "ad"` olarak kaydedilen metin. Hedefin `text` ve `selector` alanlarında çalışmaz.
 

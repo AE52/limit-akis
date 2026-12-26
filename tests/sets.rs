@@ -1,7 +1,7 @@
 //! Her hazır akış gerçek Chrome'da bir kez çalışır: "dene-" olanlar gerçek alıştırma sitelerinde, ötekiler sahte sitede.
 //! cargo test --test sets -- --ignored --nocapture   (ONLY=id: yalnız adı bununla başlayanlar)
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use std::thread::{scope, spawn};
 use std::time::Instant;
 
 use limit_akis::bridge::Bridge;
-use limit_akis::engine::{Host, Outcome, run_flow};
+use limit_akis::engine::{Host, Outcome, Past, run_flow};
 use limit_akis::sets;
 use serde_json::{Value, json};
 use tiny_http::{Header, Response, Server};
@@ -80,6 +80,11 @@ fn site() -> (String, Log) {
                 "/satir" => format!("{send}<table><tbody>{}</tbody></table><button onclick=\"log('seçili '+document.querySelectorAll(':checked').length)\">Uygula</button>", (1..=4).map(|n| format!("<tr><td>İş {n} {}</td><td><button onclick=\"log('iş {n}')\">İşle</button></td><td><input type=checkbox></td></tr>", if n % 2 == 0 { "bekliyor" } else { "bitti" })).collect::<String>()),
                 p if p.starts_with("/sayac/") => format!("<h1>Ürün</h1><p id=fiyat>{} TL</p><p>{}</p><button {}>Sepete ekle</button>", if hit == 1 { "1.250,00" } else { "990,50" }, if hit < 3 { "Bekleyin" } else { "Tamamlandı" }, if hit == 1 { "disabled" } else { "" }),
                 "/sohbet" => format!("<textarea id=kutu></textarea><div id=c></div><button id=x hidden>Durdur</button><script>const go=t=>{{x.hidden=false;const p=document.createElement('p');p.className='cevap';p.textContent='yazıyor';c.append(p);setTimeout(()=>{{p.textContent='Cevap: '+t;x.hidden=true}},5000)}};kutu.onkeydown=e=>{{if(e.key==='Enter'){{e.preventDefault();go(kutu.value);kutu.value=''}}}};if('{}')go('hazır')</script>", get("basla")),
+                "/yeni" => format!("<table><tbody>{}</tbody></table>", (1..=hit + 1).map(row).collect::<String>()),
+                "/yeniis" => format!("{send}<table><tbody>{}</tbody></table>", (1..=hit + 1).map(|n| format!("<tr><td>İş {n}</td><td><button onclick=\"log('iş {n}')\">İşle</button></td></tr>")).collect::<String>()),
+                "/sec" => format!("<label>Yıl <select id=yil onchange=\"location='/sec?y='+this.value\"><option value=''>Seç</option><option value=1>2025 yılı</option><option value=2>2026 yılı</option></select></label><table><tbody>{}</tbody></table>", if get("y") == "2" { row(1) + &row(2) } else { String::new() }),
+                "/suz" => format!("{send}<input id=i type=date><input id=s><button onclick=\"log((new Date(s.value.split('.').reverse().join('-'))-new Date(i.value))/864e5+' gün');document.querySelector('tbody').innerHTML='{}'\">Listele</button><table><tbody></tbody></table>", row(1).replace('<', "&lt;").replace('>', "&gt;")),
+                "/sekme" => "<a href=/urun/1 target=_blank>Bağlantı</a><button onclick=\"setTimeout(()=>window.open('/urun/2'),300)\">Betik</button><form action=/urun/3 target=_blank><button>Form</button></form><img src=/r.png width=20 height=20>".into(),
                 "/menu" => "<a href=/raporlar>Raporlar</a>".into(),
                 "/raporlar" => "<a href=/aylik>Aylık</a>".into(),
                 "/aylik" | "/is" => format!("{send}<button onclick=\"log('basıldı');setTimeout(()=>s.textContent='Tamamlandı',500)\">İndir</button><p id=s></p>"),
@@ -155,7 +160,16 @@ fn cases() -> Vec<Case> {
     add("gunluk-ozet", json!({"url": "@/urun/4", "d1": "h1", "d2": "#fiyat"}), 1, json!({"bilgi 1": ["Ürün 4"], "bilgi 2": ["40 TL"]}), &[], &["Ürün 4 · 40 TL"], 0);
     add("gunluk-mesaj", json!({"url": "@/ara", "kisiler": "Ali;Selam\nEce;Merhaba", "ilk": "#ilk"}), 1, none.clone(), &["Ali:Selam", "Ece:Merhaba"], &[], 2);
     add("gunluk-zincir", json!({"url": "@/is", "dugme": "İndir"}), 1, none, &["basıldı"], &[], 0);
-    for id in ["dene-sayfali", "dene-ayrinti", "dene-sonsuz", "dene-gec", "dene-arama", "dene-form", "dene-alarm"] {
+    add("topla-baglanti", list("/liste", json!({"a": "a"})), 1, json!({"yazı": ["Aç", "Aç"], "adres": ["@/urun/1", "@/urun/2"]}), &[], &[], 0);
+    add("topla-iki-asama", list("/liste", json!({"a": "a", "d1": "h1", "d2": "#fiyat"})), 1, json!({"adres": ["@/urun/1", "@/urun/2"], "bilgi 1": rows(2), "bilgi 2": tl(2)}), &[], &[], 0);
+    add("topla-yeniler", list("/yeni", json!({"a": td, "b": td2})), 2, json!({"kayıt": ["Ürün 3"], "bilgi": ["30 TL"]}), &[], &[], 0);
+    add("topla-toplam", list("/liste", json!({"a": td2})), 1, json!({"sayı": tl(2)}), &[], &["Toplam: 30"], 0);
+    add("form-menu", list("/sec", json!({"menu": "#yil", "secenek": "2026 yılı", "a": td})), 1, json!({"sütun 1": rows(2)}), &[], &[], 0);
+    add("form-tarih", list("/suz", json!({"ilk": "#i", "son": "#s", "gun": "7", "dugme": "Listele", "a": td})), 1, json!({"sütun 1": rows(1)}), &["7 gün"], &[], 0);
+    add("toplu-yeniler", list("/yeniis", json!({"a": td, "dugme": btn})), 2, json!({}), &["iş 1", "iş 2", "iş 3"], &[], 2);
+    add("izle-liste", list("/yeni", json!({"a": td})), 3, json!({}), &[], &["2 yeni kayıt var.", "1 yeni kayıt var.", "1 yeni kayıt var."], 0);
+    add("izle-mesai", json!({"url": "@/urun/1", "yazi": "10 TL"}), 1, json!({}), &[], &["Göründü: 10 TL"], 0);
+    for id in ["dene-iki-asama", "dene-sayfali", "dene-ayrinti", "dene-sonsuz", "dene-gec", "dene-arama", "dene-form", "dene-alarm"] {
         add(id, json!({}), 1, Value::Null, &[], &[], 0);
     }
     all
@@ -165,6 +179,7 @@ fn real(id: &str, o: &Outcome, said: &[String]) -> bool {
     let n = |c: &str| o.out.get(c).and_then(Value::as_array).map_or(0, |a| a.iter().filter(|x| *x != "").count());
     match id {
         "dene-sayfali" => (n("kitap"), n("fiyat")) == (60, 60),
+        "dene-iki-asama" => (n("adres"), n("kitap"), n("fiyat")) == (5, 5, 5) && said.len() == 1,
         "dene-ayrinti" => (n("kitap"), n("stok")) == (11, 11),
         "dene-sonsuz" => n("yazar") > 10,
         "dene-gec" => n("yazar") == 10,
@@ -180,18 +195,21 @@ fn check(c: &Case) -> Result<(), String> {
     let values: Value = serde_json::from_str(&c.values.to_string().replace('@', "\u{1}").replace("\u{1}/", &format!("{base}/")).replace('\u{1}', "@")).unwrap();
     let f = sets::fill(c.id, &values, false).map_err(|e| e.join("; "))?;
     let f = limit_akis::flow::Flow { keep_tab: false, ..f };
-    let (user, mut memory, mut o) = (User::default(), Value::Null, Outcome::default());
+    let (user, mut memory, mut o, mut seen) = (User::default(), Value::Null, Outcome::default(), HashSet::new());
     for _ in 0..c.runs {
-        o = run_flow(&Bridge { profile: String::new() }, &user, &f, memory.take(), false);
+        o = run_flow(&Bridge { profile: String::new() }, &user, &f, Past { memory: memory.take(), seen: seen.clone(), ..Past::default() }, false);
         if !o.ok { return Err(format!("{}. adımda {} {}", o.step, o.code, o.seen)); }
         memory = o.memory.clone().into();
+        seen.extend(o.done.clone());
     }
-    let said = user.said.into_inner().unwrap();
+    let mut said = user.said.into_inner().unwrap();
+    // Bildirimdeki saat değişir.
+    if c.id == "izle-mesai" { said.iter_mut().for_each(|s| s.replace_range(10..18, "")); }
     if c.out.is_null() {
         return if real(c.id, &o, &said) { Ok(()) } else { Err(format!("{:?} {said:?}", o.out)) };
     }
     let got = (Value::from(o.out), log.lock().unwrap().clone(), said, user.asked.into_inner(), o.capped);
-    let want = (c.out.clone(), c.log.iter().map(|s| s.to_string()).collect::<Vec<_>>(), c.said.iter().map(|s| s.replace("@/", &format!("{base}/"))).collect::<Vec<_>>(), c.asked, false);
+    let want = (serde_json::from_str(&c.out.to_string().replace("@/", &format!("{base}/"))).unwrap(), c.log.iter().map(|s| s.to_string()).collect::<Vec<_>>(), c.said.iter().map(|s| s.replace("@/", &format!("{base}/"))).collect::<Vec<_>>(), c.asked, false);
     if got == want { Ok(()) } else { Err(format!("\n  gelen    {got:?}\n  beklenen {want:?}")) }
 }
 
@@ -226,4 +244,19 @@ fn slow_pages_are_never_read_too_early() {
         {"type": "click", "selector": "a", "item": true}, {"type": "save", "selector": "h1", "name": "b"}, {"type": "back"}]}, {"type": "reload"}, {"type": "save", "selector": "h1", "name": "son"}]})).unwrap();
     let o = run_flow(&Bridge { profile: String::new() }, &User::default(), &f, Value::Null, false);
     assert_eq!((o.ok, Value::from(o.out)), (true, json!({"b": ["Sayfa 1", "Sayfa 2"], "son": ["Liste"]})), "{} {}", o.step, o.code);
+}
+
+/// Yeni sekmede açılacak bağlantı, betik ve form aynı sekmede açılır, geri dönülür; resim ve alan değeri okunur.
+#[test]
+#[ignore = "açık Chrome ve Rustca Chrome Köprüsü ister"]
+fn new_tabs_open_in_place() {
+    let (base, _) = site();
+    let open = |t: &str| json!([{"type": "click", "text": t, "here": true}, {"type": "save", "selector": "h1", "name": "b"}, {"type": "back"}]);
+    let mut steps: Vec<Value> = ["Bağlantı", "Betik", "Form"].iter().flat_map(|t| open(t).as_array().unwrap().clone()).collect();
+    steps.push(json!({"type": "save", "selector": "img", "attr": "src", "name": "resim"}));
+    steps.push(json!({"type": "goto", "url": format!("{base}/kayit?k=a")}));
+    steps.push(json!({"type": "save", "selector": "#d", "attr": "value", "name": "alan"}));
+    let f = serde_json::from_value(json!({"id": "s", "name": "s", "url": format!("{base}/sekme"), "steps": steps})).unwrap();
+    let o = run_flow(&Bridge { profile: String::new() }, &User::default(), &f, Value::Null, false);
+    assert_eq!((o.ok, Value::from(o.out)), (true, json!({"b": ["Ürün 1", "Ürün 2", "Ürün 3"], "resim": [format!("{base}/r.png")], "alan": ["eski"]})), "{} {}", o.step, o.code);
 }

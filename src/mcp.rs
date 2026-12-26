@@ -56,7 +56,7 @@ pub fn call(name: &str, a: &Value) -> Answer {
             for f in store::flows().map_err(disk)? {
                 let last = report::runs_of(&f.id).map_err(disk)?.into_iter().next();
                 out.push(json!({"id": f.id, "name": f.name, "steps": f.steps.len(), "asksFirst": f.confirm,
-                    "triggers": {"claudeLimit": f.enabled, "everyMin": f.every_min, "dailyAt": f.daily_at, "event": f.event},
+                    "triggers": {"claudeLimit": f.enabled, "everyMin": f.every_min, "dailyAt": f.daily_at, "days": f.days, "hours": f.hours, "event": f.event},
                     "lastRun": last.map(|r| json!({"ok": r["ok"], "step": r["step"], "code": r["code"], "minutesAgo": store::now().saturating_sub(r["at"].as_u64().unwrap_or_default()) / 60_000}))}));
             }
             Ok(json!({"flows": out, "running": running()?}))

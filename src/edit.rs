@@ -45,7 +45,7 @@ pub fn put(f: Flow) -> Result<(), Fault> {
 pub fn remove(id: &str) -> Result<(), Fault> {
     change(|flows| flows.retain(|f| f.id != id))?;
     // Siteden alınanlar akışla birlikte gider.
-    for file in ["results.json", "history.json", "memory.json"] {
+    for file in ["results.json", "history.json", "memory.json", "seen.json"] {
         store::update(file, json!({}), |v| {
             if let Some(o) = v.as_object_mut() {
                 o.remove(id);
@@ -54,6 +54,16 @@ pub fn remove(id: &str) -> Result<(), Fault> {
         })?;
     }
     Ok(())
+}
+
+/// "Yeni kayıt" koşulu her şeyi yeniden yeni sayar.
+pub fn forget(id: &str) -> io::Result<()> {
+    store::update("seen.json", json!({}), |v| {
+        if let Some(o) = v.as_object_mut() {
+            o.remove(id);
+        }
+        Ok(())
+    })
 }
 
 pub fn hash(v: &impl serde::Serialize) -> String {

@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 fn list(v: &Value) -> &[Value] { v.as_array().map_or(&[], Vec::as_slice) }
 fn kind(s: &Value) -> &str { s["type"].as_str().unwrap_or_default() }
-pub fn is_loop(k: &str) -> bool { matches!(k, "repeat" | "forEach" | "forList" | "while" | "retry") }
+pub fn is_loop(k: &str) -> bool { matches!(k, "repeat" | "forEach" | "forList" | "forSaved" | "while" | "retry") }
 
 fn target(s: &Value) -> String {
     let at = match (s["selector"].as_str(), s["text"].as_str()) {
@@ -26,6 +26,7 @@ fn condition(c: &Value) -> String {
         "button" => format!("{at}\"{v}\" yazan etkin düğme varsa"),
         "noButton" => format!("{at}\"{v}\" yazan etkin düğme yoksa"),
         "changed" => format!("\"{v}\" önceki çalışmadakinden farklıysa"),
+        "new" => format!("\"{v}\" daha önce işlenmemiş yeni bir kayıtsa"),
         "below" => format!("{v} < {}", c["than"].as_str().unwrap_or_default()),
         "above" => format!("{v} > {}", c["than"].as_str().unwrap_or_default()),
         _ => format!("{at}\"{v}\" görünmüyorsa"),
@@ -38,9 +39,11 @@ pub fn outline(steps: &Value) -> String {
     walk(steps, "", &mut |s, path, depth| {
         let t = |k: &str| s[k].as_str().unwrap_or_default().to_string();
         let mut say = match kind(s) {
-            "click" => format!("tıkla: {}", target(s)),
+            "click" => format!("tıkla: {}{}", target(s), if s["here"] == true { " (yeni sekme yerine bu sekmede)" } else { "" }),
+            "select" => format!("menüden seç: {} ← {}", target(s), t("value")),
+            "calc" => format!("hesapla: \"{}\" = {}{}", t("name"), t("formula"), if s["keep"] == true { ", sütuna ekle" } else { "" }),
             "type" => format!("yaz: {} ← {}{}", target(s), t("value"), if s["submit"] == true { ", Enter" } else { "" }),
-            "save" => format!("kaydet: {} → sütun \"{}\"", target(s), t("name")),
+            "save" => format!("{}: {}{} → {} \"{}\"", if s["temp"] == true { "hatırla" } else { "kaydet" }, target(s), if t("attr").is_empty() { String::new() } else { format!(" ({})", t("attr")) }, if s["temp"] == true { "değişken" } else { "sütun" }, t("name")),
             "goto" => format!("git: {}", t("url")),
             "waitText" => format!("\"{}\" görünene kadar bekle", t("text")),
             "sleep" => format!("{} sn bekle", s["seconds"]),
@@ -53,6 +56,7 @@ pub fn outline(steps: &Value) -> String {
             "repeat" => format!("DÖNGÜ {} kez:", s["times"]),
             "forEach" => format!("DÖNGÜ her {} için (en çok {}):", target(s), s["max"]),
             "forList" => format!("DÖNGÜ listedeki her satır için ({}):", t("items")),
+            "forSaved" => format!("DÖNGÜ kaydedilen \"{}\" sütununun her satırı için{}:", t("name"), if t("flow").is_empty() { String::new() } else { format!(" (\"{}\" akışının son çalışması)", t("flow")) }),
             "while" => format!("DÖNGÜ {} sürdükçe (en çok {}):", condition(&s["cond"]), s["max"]),
             "retry" => format!("başarana kadar en çok {} kez dene, arada {} sn:", s["times"], s["delay"]),
             "if" => format!("EĞER {}:", condition(&s["cond"])),
@@ -106,7 +110,7 @@ fn check(steps: &Value, prefix: &str, retrying: bool, mut asked: bool, out: &mut
         let path = format!("{prefix}{}", i + 1);
         let mut warn = |what: &str| out.push(json!({"path": path, "warning": what}));
         let (k, inner, before) = (kind(s), &s["steps"], i.checked_sub(1).map(|p| kind(&all[p])));
-        let targeted = matches!(k, "click" | "type" | "save");
+        let targeted = matches!(k, "click" | "type" | "save" | "select");
         if targeted && s["selector"].is_null() && s["text"].is_null() {
             warn("Hedef sabit koordinat: pencere boyutu ya da sayfa değişirse yanlış yere tıklar. text ya da selector kullan.");
         }
@@ -130,7 +134,7 @@ fn check(steps: &Value, prefix: &str, retrying: bool, mut asked: bool, out: &mut
         if k == "forEach" && has(inner, &["click", "goto"]) && !has(inner, &["back"]) {
             warn("Döngüde sayfa değişiyorsa sonraki turda öğeler bulunamaz: turun sonuna back ekle. Tıklama sayfayı değiştirmiyorsa sorun yok.");
         }
-        if k == "while" && !has(inner, &["click", "type", "key", "goto", "reload", "scroll", "back", "sleep", "break", "waitText"]) {
+        if k == "while" && !has(inner, &["click", "type", "select", "key", "goto", "reload", "scroll", "back", "sleep", "break", "waitText"]) {
             warn("Döngünün içi koşulu değiştirmiyor: en çok sınırına kadar döner.");
         }
         if k == "repeat" && let Some(last) = list(inner).last() && kind(last) == "if" && has(&last["steps"], &["click"]) && !has(&last["otherwise"], &["break"]) {

@@ -29,6 +29,8 @@ pub enum CondKind {
     NoButton,
     /// Bu adla kaydedilen metin, akışın önceki çalışmasındakinden farklı.
     Changed,
+    /// Bu adla kaydedilen metin daha önce hiç işlenmedi. İçindeki adımlar bitince işlenmiş sayılır.
+    New,
     /// value içindeki sayı, than'den küçük / büyük.
     Below,
     Above,
@@ -54,6 +56,9 @@ pub enum Step {
     Click {
         #[serde(flatten)]
         target: Target,
+        /// Yeni sekmede açılacak sayfa bu sekmede açılır.
+        #[serde(default, skip_serializing_if = "is_false")]
+        here: bool,
     },
     Type {
         #[serde(flatten)]
@@ -68,6 +73,25 @@ pub enum Step {
         #[serde(flatten)]
         target: Target,
         name: String,
+        /// Yazısı yerine bu özelliği: href, src, value… Boş: yazısı.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        attr: String,
+        /// Yalnız {{ad}} olarak hatırlanır, kaydedilenlere satır eklemez.
+        #[serde(default, skip_serializing_if = "is_false")]
+        temp: bool,
+    },
+    /// Açılır menüden (select) görünen yazısıyla seçer.
+    Select {
+        #[serde(flatten)]
+        target: Target,
+        value: String,
+    },
+    Calc {
+        name: String,
+        formula: String,
+        /// Sonuç, kaydedilenlere de satır olarak eklenir.
+        #[serde(default)]
+        keep: bool,
     },
     Key { key: String },
     Goto { url: String },
@@ -97,6 +121,15 @@ pub enum Step {
     },
     ForList {
         items: String,
+        #[serde(default)]
+        skip_errors: bool,
+        steps: Vec<Step>,
+    },
+    /// Kaydedilmiş bir sütunun her satırı; flow boşsa bu çalışmada, doluysa o akışın son çalışmasında kaydedilen.
+    ForSaved {
+        name: String,
+        #[serde(default)]
+        flow: String,
         #[serde(default)]
         skip_errors: bool,
         steps: Vec<Step>,
@@ -145,6 +178,12 @@ pub struct Flow {
     /// Her gün bu saatte, "09:30"; boş: kapalı.
     #[serde(default)]
     pub daily_at: String,
+    /// Saatli çalışma yalnız bu günlerde, 1: pazartesi … 7: pazar; boş: her gün.
+    #[serde(default)]
+    pub days: Vec<u8>,
+    /// Aralıklı çalışma yalnız bu saatlerde, "09:00-18:00"; boş: bütün gün.
+    #[serde(default)]
+    pub hours: String,
     /// `limit-akis olay AD` ile çalışır; boş: kapalı.
     #[serde(default)]
     pub event: String,
@@ -165,15 +204,26 @@ pub struct Flow {
 
 impl Flow {
     pub fn daily_time(&self) -> Option<(i32, i32)> {
-        let (h, m) = self.daily_at.split_once(':')?;
-        let (h, m) = (h.parse().ok()?, m.parse().ok()?);
-        ((0..24).contains(&h) && (0..60).contains(&m)).then_some((h, m))
+        clock(&self.daily_at)
+    }
+    /// Çalışma saatlerinin başı ve sonu, günün dakikası olarak.
+    pub fn window(&self) -> Option<(i32, i32)> {
+        let (from, to) = self.hours.split_once('-')?;
+        let ((a, b), (c, d)) = (clock(from.trim())?, clock(to.trim())?);
+        Some((a * 60 + b, c * 60 + d))
     }
     pub fn scheduled(&self) -> bool {
         self.every_min > 0 || self.daily_time().is_some()
     }
 }
 
+fn clock(t: &str) -> Option<(i32, i32)> {
+    let (h, m) = t.split_once(':')?;
+    let (h, m) = (h.parse().ok()?, m.parse().ok()?);
+    ((0..24).contains(&h) && (0..60).contains(&m)).then_some((h, m))
+}
+
+fn is_false(b: &bool) -> bool { !b }
 fn three() -> u64 { 3 }
 fn hundred() -> u32 { 100 }
 fn sixty() -> u64 { 60 }

@@ -1,4 +1,5 @@
 pub mod bridge;
+pub mod calc;
 pub mod edit;
 pub mod engine;
 pub mod flow;
@@ -11,3 +12,4 @@ pub mod run;
 pub mod server;
 pub mod sets;
 pub mod store;
+pub mod when;

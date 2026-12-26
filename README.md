@@ -31,15 +31,15 @@ cargo run --release -- kur
 
 ![Hazır setler](docs/setler.png)
 
-Panelde **Hazır setler**'e bas, birini seç, **Sayfayı aç** deyip satırları ve düğmeleri ekran görüntüsünde tıklayarak göster, **Akışlarıma ekle**. 48 akış var:
+Panelde **Hazır setler**'e bas, birini seç, **Sayfayı aç** deyip satırları ve düğmeleri ekran görüntüsünde tıklayarak göster, **Akışlarıma ekle**. 58 akış var:
 
 | Set | Akışlar |
 | :- | :- |
-| **Hemen dene** (7) | Kitap fiyatları, sayfa sayfa · Kitapların içine gir · Kaydırdıkça uzayan liste · Geç gelen sayfayı bekle · Listeden arama yap · Form doldur, sonucu denetle · Fiyat koşulu |
-| **Veri topla** (10) | Tek sayfadaki liste · Sayfa sayfa liste · Her satırın ayrıntısı · Bütün sayfaların ayrıntıları · Kaydırdıkça uzayan liste · "Daha fazla" düğmeli liste · Adres listesini gez · Numaralı sayfalar · Arama sonuçları · Günlük kayıt defteri |
-| **Form ve kayıt** (5) | Tek form · Listeden form doldur · Her satırda sorarak form · Kayıtları bul ve değiştir · Kayıt var mı denetle |
-| **Toplu işlem** (6) | İşlenince kaybolanlar · Her satırdaki düğme · Yalnız koşula uyanlar · Bütün sayfalardaki düğmeler · Seç ve uygula · Adres listesinde düğme |
-| **İzle ve haber ver** (10) | Yazı çıkınca · Yazı kaybolunca · Düğme açılınca · Değer değişince · Fiyat düşünce · Sayı aşınca · Çok ürünlü fiyat takibi · Yeni kayıt gelince · Site ayakta mı · Bitene kadar bekle |
+| **Hemen dene** (8) | Kitap fiyatları, sayfa sayfa · Kitapların içine gir · Kaydırdıkça uzayan liste · Geç gelen sayfayı bekle · Listeden arama yap · Form doldur, sonucu denetle · Fiyat koşulu · Önce bağlantıları topla, sonra gez |
+| **Veri topla** (14) | Tek sayfadaki liste · Sayfa sayfa liste · Her satırın ayrıntısı · Bütün sayfaların ayrıntıları · Kaydırdıkça uzayan liste · "Daha fazla" düğmeli liste · Adres listesini gez · Numaralı sayfalar · Arama sonuçları · Günlük kayıt defteri · Bağlantı adresleri · Önce bağlantılar, sonra ayrıntılar · Yalnız yeni kayıtlar · Sütunun toplamı |
+| **Form ve kayıt** (7) | Tek form · Listeden form doldur · Her satırda sorarak form · Kayıtları bul ve değiştir · Kayıt var mı denetle · Menüden seçip listele · Son günleri süz |
+| **Toplu işlem** (7) | İşlenince kaybolanlar · Her satırdaki düğme · Yalnız koşula uyanlar · Bütün sayfalardaki düğmeler · Seç ve uygula · Adres listesinde düğme · Yalnız yeni gelenler |
+| **İzle ve haber ver** (12) | Yazı çıkınca · Yazı kaybolunca · Düğme açılınca · Değer değişince · Fiyat düşünce · Sayı aşınca · Çok ürünlü fiyat takibi · Yeni kayıt gelince · Site ayakta mı · Bitene kadar bekle · Listeye eklenenler · Mesai saatlerinde izle |
 | **Yapay zekâ ve limit** (5) | Limit dolunca mesaj yaz · Limit dolunca düğmeye bas · Limit dolunca durum yaz · Soru sırası · Uzun cevap bitince haber ver |
 | **Günlük işler** (5) | Günlük tıklama · Rapor indir · Günün özetini bildir · Kişilere tek tek mesaj · Bitince sonraki akışı başlat |
 
@@ -62,6 +62,7 @@ Setler [src/sets.json](src/sets.json) içindedir; `<<ad>>` yerine doldurulan ala
 | :- | :- |
 | Claude Code limiti dolunca | `StopFailure` hook'u ile |
 | Her N dakikada bir / her gün saatinde | Böyle bir akış varken dakikada bir bakan LaunchAgent (`dev.limit-akis.saat`) kurulur, kalmayınca silinir. Mac o saatte uykudaysa uyanınca çalışır |
+| Günler, çalışma saatleri | Saatli akışı yalnız seçtiğin günlerde, aralıklı akışı yalnız `09:00-18:00` gibi bir aralıkta çalıştırır |
 | Olay adı | Herhangi bir betik, Kısayol ya da araç `~/.limit-akis/bin/limit-akis olay AD` der |
 
 **Bitince başlat**: akış başarıyla bitince, "Olay adı" kutusunda bu ad olan akışları başlatır. Birbirini başlatan akışlarda her biri zincirde bir kez çalışır.
@@ -109,16 +110,19 @@ Hepsi iç içe kullanılabilir.
 | Belirli sayıda tekrarla | "3 sayfa gez" |
 | Sayfadaki her öğe için | Tablodaki her satır, listedeki her ürün. Ayrıntıya girip geri dönülebilir; kaydırdıkça uzayan listelerde de sürer |
 | Listedeki her satır için | Verdiğin değerlerin her biri; `;` ile sütunlara ayrılır |
+| Kaydedilen her değer için | Önce bağlantıları topla, sonra tek tek gez. Başka bir akışın son kaydettiklerini de gezebilir |
 | Koşul sürdükçe | "Sonraki düğmesi varken", "Yükleniyor yazısı görünürken" |
 | Başarana kadar yeniden dene | Bazen geç gelen ya da hata veren adımlar |
 
 Yanında **koşul** (… ise / değilse), **döngüden çık** ve **sonraki tura geç** adımları vardır. "Hatalı turu atla" açıksa bir turdaki hata akışı durdurmaz; o turun alınamayan hücreleri boş kalır.
 
-Koşullar: öğe var/yok, metin görünüyor/görünmüyor, yazılı düğme basılabilir/basılamaz, kaydedilen değer geçen çalışmadan farklı, sayı bir sınırın altında/üstünde. **Bildirim göster** adımı akışı durdurmadan haber verir.
+Koşullar: öğe var/yok, metin görünüyor/görünmüyor, yazılı düğme basılabilir/basılamaz, kaydedilen değer geçen çalışmadan farklı, sayı bir sınırın altında/üstünde. **Kayıt yeniyse** koşulu, önceki çalışmalarda işlenmiş kayıtları atlar; işlemi yarıda kalan kayıt sonra yeniden denenir. Baştan başlamak için **Görülen kayıtları unut**. **Bildirim göster** adımı akışı durdurmadan haber verir.
 
 İşlendikçe listeden kaybolan öğelerde (ör. "arşivle") "her öğe için" yerine "bu öğe varken döngü" kullan.
 
-Metinlerde ve adreslerde: `{{oge}}` listedeki satır, `{{oge.2}}` ikinci sütunu, `{{sira}}` tur numarası, `{{ad}}` "Metnini kaydet" ile kaydedilmiş değer.
+Metinlerde ve adreslerde: `{{oge}}` listedeki satır, `{{oge.2}}` ikinci sütunu, `{{sira}}` tur numarası, `{{ad}}` "Kaydet" ile kaydedilmiş değer, `{{bugun}}`, `{{bugun-7}}`, `{{bugun|yyyy-aa-gg}}` tarih, `{{saat}}` saat. **Hesapla** adımı bunlarla toplama, çarpma yapar: `{{toplam}} + {{fiyat}}`.
+
+**Kaydet** yazının yanında bağlantı ve resim adresini de alır. **Menüden seç** açılır menülerde, **Yaz** takvim alanlarında da çalışır.
 
 ![Sonuçlar](docs/sonuc.png)
 
@@ -137,7 +141,8 @@ Hata yeri `1[2].3` gibi yazılır: 1. adımdaki döngünün 2. turunda 3. adım.
 - Mac ve Chrome açık, eklenti etkin olmalı. CAPTCHA ve 2FA geçilmez.
 - iframe ve shadow DOM içindeki öğeler koordinatla tıklanır; pencere boyutu değişirse kayabilir.
 - Chrome bir siteyi otomatik çeviriyorsa düğmelerin yazısı da değişir. O sitede çeviriyi kapat ya da yazı yerine seçici kullan.
-- Yeni sekmede açılan sayfalara geçilmez; "Adrese git" kullan.
+- Yeni sekmede açılan sayfa için tıklama adımında "Yeni sekme yerine burada aç"ı seç. Ayrı pencereye bağlı giriş ekranları böyle çalışmayabilir.
+- Sitenin kendi çizdiği açılır menülerde "Menüden seç" yerine iki tıklama kullan.
 - Aynı anda tek akış çalışır.
 
 ## Geliştirme

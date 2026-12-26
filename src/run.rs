@@ -10,9 +10,10 @@ use serde_json::{Map, Value, json};
 
 use crate::bridge::Bridge;
 use crate::edit;
-use crate::engine::{Host, Outcome, run_flow, unfilled};
+use crate::engine::{Host, Outcome, Past, run_flow, unfilled};
 use crate::flow::Flow;
-use crate::{lint, store};
+pub use crate::when::today_at;
+use crate::{lint, store, when};
 
 fn osa(script: &str, arg: &str) -> String {
     let out = Command::new("/usr/bin/osascript").args(["-e", script, arg]).stderr(Stdio::null()).output();
@@ -109,22 +110,16 @@ impl Why<'_> {
 }
 
 pub fn clock_due(f: &Flow, last: u64, now: u64) -> bool {
-    let every = f.every_min > 0 && now.saturating_sub(last) >= f.every_min * 60_000;
+    let (day, minute) = when::day_and_minute(now);
+    if !f.days.is_empty() && !f.days.contains(&day) {
+        return false;
+    }
+    // 22:00-06:00 gibi gece yarısını aşan aralık da olur.
+    let inside = f.window().is_none_or(|(a, b)| if a <= b { (a..b).contains(&minute) } else { minute >= a || minute < b });
+    let every = f.every_min > 0 && inside && now.saturating_sub(last) >= f.every_min * 60_000;
     // Mac o saatte uykudaysa uyanınca çalışır.
     let daily = f.daily_time().is_some_and(|(h, m)| (last + 1..=now).contains(&today_at(now, h, m)));
     every || daily
-}
-
-/// now'ın yerel gününde bu saat (ms).
-pub fn today_at(now: u64, hour: i32, min: i32) -> u64 {
-    let secs = (now / 1000) as libc::time_t;
-    // SAFETY: tm düz veridir; iki işlev de yalnız verilen yerlere yazar.
-    unsafe {
-        let mut t: libc::tm = std::mem::zeroed();
-        libc::localtime_r(&secs, &mut t);
-        (t.tm_hour, t.tm_min, t.tm_sec, t.tm_isdst) = (hour, min, 0, -1);
-        libc::mktime(&mut t) as u64 * 1000
-    }
 }
 
 pub fn execute(why: Why) -> Result<(), Box<dyn Error>> {
@@ -166,9 +161,9 @@ fn batch(why: &Why, ran: &mut Vec<String>, events: &mut VecDeque<String>) -> Res
             }
             continue;
         }
-        let previous = store::read("memory.json", json!({}))?[&f.id].take();
+        let past = past(&f)?;
         // Saatli akış her hatada bir sekme biriktirmesin.
-        let o = run_flow(&Bridge { profile: f.profile.clone() }, &Live { flow: &f.id, wrote: Cell::new(None) }, &f, previous, !matches!(why, Why::Clock));
+        let o = run_flow(&Bridge { profile: f.profile.clone() }, &Live { flow: &f.id, wrote: Cell::new(None) }, &f, past, !matches!(why, Why::Clock));
         keep(&f, &o)?;
         if !o.out.is_empty() {
             store::update("results.json", json!({}), |v| Ok(v[&f.id] = o.out.clone().into()))?;
@@ -186,6 +181,22 @@ fn batch(why: &Why, ran: &mut Vec<String>, events: &mut VecDeque<String>) -> Res
     Ok(())
 }
 
+fn past(f: &Flow) -> io::Result<Past> {
+    let mut past = Past { memory: store::read("memory.json", json!({}))?[&f.id].take(), ..Past::default() };
+    for (name, all) in store::read("seen.json", json!({}))?[&f.id].as_object().into_iter().flatten() {
+        past.seen.extend(all.as_array().into_iter().flatten().filter_map(Value::as_str).map(|t| (name.clone(), t.to_string())));
+    }
+    let mut names = vec![];
+    lint::walk(&serde_json::to_value(&f.steps)?, "", &mut |s, _, _| if s["type"] == "forSaved" { names.extend(s["flow"].as_str().filter(|n| !n.is_empty()).map(str::to_string)) });
+    if !names.is_empty() {
+        let results = store::read("results.json", json!({}))?;
+        past.tables = store::flows()?.into_iter().filter(|o| names.contains(&o.name)).map(|o| (o.name, results[&o.id].clone())).collect::<Map<_, _>>().into();
+    }
+    Ok(past)
+}
+
+/// Bir akışın aynı adla hatırladığı en çok kayıt.
+const SEEN: usize = 20_000;
 const HISTORY_ROWS: usize = 5_000;
 
 fn keep(f: &Flow, o: &Outcome) -> io::Result<()> {
@@ -193,6 +204,21 @@ fn keep(f: &Flow, o: &Outcome) -> io::Result<()> {
         store::update("memory.json", json!({}), |v| {
             for (k, x) in &o.memory {
                 v[&f.id][k] = x.clone();
+            }
+            Ok(())
+        })?;
+    }
+    if !o.done.is_empty() {
+        store::update("seen.json", json!({}), |v| {
+            for (name, text) in &o.done {
+                let all = &mut v[&f.id][name];
+                if !all.is_array() {
+                    *all = json!([]);
+                }
+                if let Some(all) = all.as_array_mut() {
+                    all.push(text.clone().into());
+                    all.drain(..all.len().saturating_sub(SEEN));
+                }
             }
             Ok(())
         })?;

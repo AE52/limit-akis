@@ -4,12 +4,13 @@ use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
 use limit_akis::bridge::{Browser, code_of};
-use limit_akis::engine::{End, Engine, Host, Outcome, number};
+use limit_akis::calc::{calc, show};
+use limit_akis::engine::{End, Engine, Host, Outcome, Past, number};
 use limit_akis::flow::{Flow, Step};
 use limit_akis::import::{PROMPT, parse};
 use limit_akis::run::{append, clock_due, is_usage_limit, today_at};
 use limit_akis::{engine::run_flow, install::with_hook};
-use limit_akis::{edit, lint, mcp, sets};
+use limit_akis::{edit, lint, mcp, sets, when};
 use serde_json::{Value, json};
 
 /// "li": `items` tane öğe; "#next": `pages` kez var; "bad" seçicisi hiç yok.
@@ -41,6 +42,9 @@ impl Browser for Fake {
                         some(json!(args[1] != "bad"))
                     }
                     "arm" | "stamp" | "fresh" => some(json!(true)),
+                    "dated" => some(json!(false)),
+                    "attr" => some(json!(format!("https://x/{}", self.marks.borrow().len()))),
+                    "choose" => some(json!(args[0] == "Ankara")),
                     "leaving" => some(json!(false)),
                     "missed" => some(json!(self.lost.get())),
                     "diag" => some(json!({"matches": 0})),
@@ -200,7 +204,7 @@ fn prompt_documents_every_step_and_its_example_is_valid() {
     assert_eq!((f.daily_time(), f.confirm, f.enabled), (Some((9, 0)), true, false));
     let e = serde_json::from_value::<Step>(json!({"type": "?"})).unwrap_err().to_string();
     let kinds: Vec<_> = e.split('`').skip(3).step_by(2).collect();
-    assert_eq!(kinds.len(), 20, "{e}");
+    assert_eq!(kinds.len(), 23, "{e}");
     for k in kinds {
         assert!(PROMPT.contains(&format!("\"type\":\"{k}\"")), "promptta yok: {k}");
     }
@@ -456,4 +460,75 @@ fn a_lost_hook_returns_only_while_installed() {
     assert_eq!(start(), "bozuk", "okunamayan ayara dokunulmaz");
     assert_eq!(fs::read_to_string(root.join("onarim.log")).unwrap().lines().count(), 1);
     fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn saved_links_are_visited_one_by_one_and_summed() {
+    let f = Fake { items: 2, ..Fake::default() };
+    let (r, o) = go(&f, json!([
+        {"type": "forEach", "selector": "li", "steps": [{"type": "save", "selector": "a", "item": true, "attr": "href", "name": "adres"}, {"type": "save", "selector": "b", "temp": true, "name": "ad"}]},
+        {"type": "forSaved", "name": "adres", "steps": [{"type": "goto", "url": "{{oge}}"}, {"type": "calc", "name": "n", "formula": "{{n}} + {{sira}} * 1,5", "keep": true}]}]));
+    assert_eq!((r, f.urls.take()), (Ok(()), vec!["https://x/1".to_string(), "https://x/3".into()]));
+    assert_eq!(Value::from(o.out), json!({"adres": ["https://x/1", "https://x/3"], "n": ["1.5", "4.5"]}));
+    assert_eq!(go(&f, json!([{"type": "forSaved", "name": "yok", "steps": [typ("a")]}])).0, Err(End::Fail("no_data")));
+}
+
+#[test]
+fn another_flows_rows_come_with_their_columns() {
+    let flow: Flow = serde_json::from_value(json!({"id": "a", "name": "a", "url": "u", "steps": [{"type": "forSaved", "name": "ad", "flow": "Kaynak", "steps": [typ("{{oge}}={{oge.tutar}}")]}]})).unwrap();
+    let past = Past { tables: json!({"Kaynak": {"ad": ["x", "", "y"], "tutar": ["1", "2", "3"]}}), ..Past::default() };
+    let f = Fake::default();
+    assert!(run_flow(&f, &Quiet(false), &flow, past, true).ok);
+    assert_eq!(*f.typed.borrow(), ["x=1", "y=3"]);
+}
+
+#[test]
+fn new_records_are_done_once_and_retried_after_a_failure() {
+    let flow: Flow = serde_json::from_value(json!({"id": "a", "name": "a", "url": "u", "steps": [{"type": "repeat", "times": 2, "skipErrors": true, "steps": [
+        {"type": "save", "selector": "p", "temp": true, "name": "k"}, {"type": "if", "cond": {"kind": "new", "value": "k"}, "steps": [{"type": "click", "selector": "#x"}]}]}]})).unwrap();
+    let run = |fails, seen: Vec<(String, String)>| run_flow(&Fake { fail_clicks: Cell::new(fails), ..Fake::default() }, &Quiet(false), &flow, Past { seen: seen.into_iter().collect(), ..Past::default() }, true);
+    let k = |n: u32| ("k".to_string(), format!("metin{n}"));
+    let o = run(1, vec![]);
+    assert_eq!((o.skipped, o.done, o.out.len()), (1, vec![k(3)], 0), "hata veren kayıt işlenmiş sayılmaz");
+    assert_eq!(run(0, vec![k(1)]).done, [k(2)]);
+}
+
+#[test]
+fn formulas() {
+    let var = |n: &str| match n { "a" => Ok(2.0), _ => Err("unknown_var") };
+    for (t, n) in [("1 + 2 * 3", 7.0), ("(1+2)*3", 9.0), ("-{{a}} - -1", -1.0), ("10/4/{{ a }}", 1.25), ("1.000 * 1,5", 1500.0)] {
+        assert_eq!(calc(t, var), Ok(n), "{t}");
+    }
+    for t in ["", "1 +", "1 2", "(1", "{{a", "x", &"(".repeat(9_999)] { assert_eq!(calc(t, var), Err("bad_formula"), "{t}"); }
+    assert_eq!(calc("{{b}}", var), Err("unknown_var"));
+    assert_eq!([show(1234.5), show(1.005), show(-0.001), show(0.1 + 0.2)], ["1234.5", "1", "0", "0.3"]);
+    assert_eq!(go(&Fake::default(), json!([{"type": "calc", "name": "a", "formula": "1/0"}])).0, Err(End::Fail("not_a_number")));
+}
+
+#[test]
+fn dates_and_working_hours() {
+    let t = today_at(1_798_274_495_745, 14, 5); // 26.12.2026, cumartesi
+    let v = |n: &str| when::value(n, t);
+    assert_eq!([v("bugun"), v("bugun - 26"), v("bugun+6|yyyy-aa-gg"), v("saat"), v("bugunku"), v("bugun7")].map(Option::unwrap_or_default), ["26.12.2026", "30.11.2026", "2027-01-01", "14:05", "", ""]);
+    let due = |days: Value, hours: &str, now| clock_due(&serde_json::from_value(json!({"id": "a", "name": "a", "url": "u", "steps": [], "everyMin": 1, "days": days, "hours": hours})).unwrap(), 0, now);
+    assert!(due(json!([]), "", t) && due(json!([6]), "14:00-15:00", t));
+    assert!(!due(json!([1, 2, 3, 4, 5]), "", t) && !due(json!([]), "09:00-14:05", t));
+    assert!(due(json!([]), "22:00-06:00", today_at(t, 23, 0)) && !due(json!([]), "22:00-06:00", t));
+}
+
+#[test]
+fn a_menu_without_the_option_fails_clearly() {
+    let pick = |v: &str| go(&Fake::default(), json!([{"type": "select", "text": "Şehir", "value": v}])).0;
+    assert_eq!((pick("Ankara"), pick("Yok")), (Ok(()), Err(End::Fail("option_not_found"))));
+}
+
+#[test]
+fn import_checks_the_new_steps() {
+    let bad = |s: Value| parse(&json!({"name": "a", "url": "https://a", "steps": [s]}).to_string()).is_err();
+    assert!(bad(json!({"type": "forSaved", "name": "x", "steps": [{"type": "back"}]})) && !bad(json!({"type": "forSaved", "name": "x", "flow": "B", "steps": [{"type": "goto", "url": "{{oge}}"}]})));
+    assert!(bad(json!({"type": "calc", "name": "n", "formula": "{{m}} + 1"})) && bad(json!({"type": "calc", "name": "n", "formula": "1 +"})) && !bad(json!({"type": "calc", "name": "n", "formula": "{{n}} + 1"})));
+    assert!(bad(json!({"type": "if", "cond": {"kind": "new", "value": "k"}, "steps": [{"type": "back"}]})));
+    assert!(!bad(json!({"type": "goto", "url": "https://a/?d={{bugun-1|yyyy-aa-gg}}"})) && bad(json!({"type": "goto", "url": "https://a/{{dun}}"})));
+    let top = |k: &str, v: Value| { let mut f = json!({"name": "a", "url": "https://a", "steps": [{"type": "back"}]}); f[k] = v; parse(&f.to_string()).is_err() };
+    assert!(top("days", json!([8])) && top("hours", json!("9-18")) && !top("days", json!([1, 7])) && !top("hours", json!("09:00-18:00")));
 }
