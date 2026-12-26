@@ -68,6 +68,7 @@ fn site() -> (String, Log) {
                 }
                 p if p.starts_with("/urun/") => format!("{send}<h1>Ürün {n}</h1><p id=fiyat>{n}0 TL</p><p id=stok>var</p><button onclick=\"log('beğen {n}')\">Beğen</button>", n = &p[6..]),
                 "/kaydir" => format!("<table><tbody>{}</tbody></table><div style=height:3000px></div><script>let n=2;addEventListener('scroll',()=>{{if(n<6)setTimeout(()=>{{n++;document.querySelector('tbody').insertAdjacentHTML('beforeend',`<tr><td>Ürün ${{n}}</td></tr>`)}},300);scrollTo(0,0)}})</script>", row(1) + &row(2)),
+                "/takilan" => format!("<div style=height:3000px></div><table><tbody>{}</tbody></table><script>let n=1,e=0;addEventListener('scroll',()=>{{if(innerHeight+scrollY<document.documentElement.scrollHeight-2||!e++)return;n++;document.querySelector('tbody').insertAdjacentHTML('beforeend',`<tr><td>Ürün ${{n}}</td></tr>`)}})</script>", row(1)),
                 "/daha" => format!("<table><tbody>{}</tbody></table><button onclick=\"n++;document.querySelector('tbody').insertAdjacentHTML('beforeend',`<tr><td>Ürün ${{n}}</td></tr>`);if(n>4)this.remove()\">Daha fazla</button><script>let n=2</script>", row(1) + &row(2)),
                 "/ara" => {
                     let k = get("q");
@@ -169,6 +170,11 @@ fn cases() -> Vec<Case> {
     add("toplu-yeniler", list("/yeniis", json!({"a": td, "dugme": btn})), 2, json!({}), &["iş 1", "iş 2", "iş 3"], &[], 2);
     add("izle-liste", list("/yeni", json!({"a": td})), 3, json!({}), &[], &["2 yeni kayıt var.", "1 yeni kayıt var.", "1 yeni kayıt var."], 0);
     add("izle-mesai", json!({"url": "@/urun/1", "yazi": "10 TL"}), 1, json!({}), &[], &["Göründü: 10 TL"], 0);
+    add("limit-yenilenince", json!({"url": "@/sohbet", "kutu": "#kutu", "mesaj": "Devam"}), 1, json!({}), &[], &[], 0);
+    add("izle-fark", json!({"url": "@/sayac/a", "deger": "#fiyat"}), 3, json!({"değer": ["990,50 TL"]}), &[], &["1.250,00 TL → 990,50 TL"], 0);
+    add("izle-durum", list("/satir", json!({"a": td, "durum": td, "yazi": "BEKLİYOR"})), 2, json!({}), &[], &["İş 2 bekliyor: İş 2 bekliyor", "İş 4 bekliyor: İş 4 bekliyor"], 0);
+    add("topla-parca", json!({"url": "@/urun/7", "d1": "h1", "sonra": "Ürün"}), 1, json!({"parça": ["7"]}), &[], &[], 0);
+    add("gunluk-dosya", list("/liste", json!({"a": td, "b": td2})), 1, json!({"sütun 1": rows(2), "sütun 2": tl(2)}), &[], &[], 0);
     for id in ["dene-iki-asama", "dene-sayfali", "dene-ayrinti", "dene-sonsuz", "dene-gec", "dene-arama", "dene-form", "dene-alarm"] {
         add(id, json!({}), 1, Value::Null, &[], &[], 0);
     }
@@ -259,4 +265,15 @@ fn new_tabs_open_in_place() {
     let f = serde_json::from_value(json!({"id": "s", "name": "s", "url": format!("{base}/sekme"), "steps": steps})).unwrap();
     let o = run_flow(&Bridge { profile: String::new() }, &User::default(), &f, Value::Null, false);
     assert_eq!((o.ok, Value::from(o.out)), (true, json!({"b": ["Ürün 1", "Ürün 2", "Ürün 3"], "resim": [format!("{base}/r.png")], "alan": ["eski"]})), "{} {}", o.step, o.code);
+}
+
+/// Sayfa ilk kaydırma olayını kaçırsa da liste uzar: en alttayken yeniden inmek yeni bir olay üretmeli.
+#[test]
+#[ignore = "açık Chrome ve Rustca Chrome Köprüsü ister"]
+fn a_missed_scroll_does_not_stall_the_list() {
+    let (base, _) = site();
+    let f = serde_json::from_value(json!({"id": "t", "name": "t", "url": format!("{base}/takilan"), "steps": [{"type": "repeat", "times": 4, "steps": [{"type": "scroll", "to": "bottom"}, {"type": "sleep", "seconds": 0.3}]},
+        {"type": "forEach", "selector": "tr", "steps": [{"type": "save", "selector": "td", "item": true, "name": "a"}]}]})).unwrap();
+    let o = run_flow(&Bridge { profile: String::new() }, &User::default(), &f, Value::Null, false);
+    assert_eq!((o.ok, &o.out["a"]), (true, &json!(["Ürün 1", "Ürün 2", "Ürün 3", "Ürün 4"])), "{} {}", o.step, o.code);
 }

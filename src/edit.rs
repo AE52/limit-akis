@@ -31,7 +31,7 @@ fn change(edit: impl FnOnce(&mut Vec<Flow>)) -> Result<(), Fault> {
 }
 
 pub fn put(f: Flow) -> Result<(), Fault> {
-    let same_time = store::flows()?.iter().any(|o| o.id == f.id && (o.every_min, &o.daily_at) == (f.every_min, &f.daily_at));
+    let same_time = store::flows()?.iter().any(|o| o.id == f.id && (o.every_min, &o.daily_at, o.on_reset) == (f.every_min, &f.daily_at, f.on_reset));
     if f.scheduled() && !same_time {
         // Yeni kurulan zaman şimdiden sayılır: saati geçmiş akış hemen başlamasın.
         store::update("clock.json", json!({}), |v| Ok(v[&f.id] = store::now().into()))?;

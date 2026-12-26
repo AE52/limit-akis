@@ -120,23 +120,32 @@ fn replace(f: &Path, before: &str, after: &Value) -> io::Result<()> {
     fs::rename(&tmp, f)
 }
 
-/// Her oturum açılışında (MCP ile): başka bir program bu oturumun ayar dosyasından hook'u silmişse geri ekler.
-pub fn heal() -> Result<(), Box<dyn Error>> {
+/// Oturum boyunca dakikada bir bakar. Hook'u ısrarla silen bir programla sonsuza dek çekişmez.
+pub fn keep_healed() {
+    let mut fixed = heal().unwrap_or(false) as u32;
+    std::thread::spawn(move || while fixed < 20 {
+        std::thread::sleep(std::time::Duration::from_secs(60));
+        fixed += heal().unwrap_or(false) as u32;
+    });
+}
+
+/// MCP açılırken ve açık kaldıkça: başka bir program bu oturumun ayar dosyasından hook'u silmişse geri ekler.
+fn heal() -> Result<bool, Box<dyn Error>> {
     let dir = std::env::var_os("CLAUDE_CONFIG_DIR").map_or_else(|| home().join(".claude"), PathBuf::from);
     let bin = root().join("bin/limit-akis");
     if !root().join(WANTED).exists() || !bin.exists() {
-        return Ok(());
+        return Ok(false);
     }
     let f = fs::canonicalize(dir.join("settings.json"))?;
     let before = fs::read_to_string(&f)?;
     if before.contains(MARK) {
-        return Ok(());
+        return Ok(false);
     }
     replace(&f, &before, &with_hook(&serde_json::from_str(&before)?, Some(&command(&bin))))?;
     // Kimin sildiği araştırılabilsin.
     let mut log = fs::OpenOptions::new().create(true).append(true).open(root().join("onarim.log"))?;
     writeln!(log, "{} {}", store::now(), f.display())?;
-    Ok(())
+    Ok(true)
 }
 
 pub fn install(on: bool) -> Result<(), Box<dyn Error>> {

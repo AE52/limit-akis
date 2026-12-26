@@ -28,7 +28,7 @@ fn go() -> Result<(), Box<dyn Error>> {
         ["tetik"] => run::trigger()?,
         ["olay", name] => run::detach(&["calistir", "--olay", name])?,
         ["mcp"] => {
-            let _ = install::heal();
+            install::keep_healed();
             mcp::serve()?;
         }
         ["prompt"] => print!("{}", import::PROMPT),

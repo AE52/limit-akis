@@ -467,7 +467,28 @@ fn menus_links_and_new_records_from_the_panel() {
     let two = p.js("cur.id").as_str().unwrap().to_string();
     let run = || { let n = runs(&dir); assert!(command(&dir).args(["calistir", &two]).status().unwrap().success()); wait_runs(&dir, n + 1); read(&dir, "runs.json")[0]["stats"]["1.3.1"]["runs"].clone() };
     assert_eq!((run(), run()), (json!(1), Value::Null), "aynı kayıt ikinci kez işlenmez");
+    // CSV her çalışmada yenilenir; hata, bekleyen akışı başlatır.
     p.js("window.confirm=()=>true,1");
+    p.js("cur.csv=true,cur.onFail='bozuldu',S.flows.push({...structuredClone(cur),id:'yardim',name:'Yardım',event:'bozuldu',onFail:'',confirm:false,steps:[{type:'save',selector:'a',name:'x'}]}),save(S.flows.at(-1)).then(()=>save()),1");
+    sleep(Duration::from_secs(1));
+    p.press("$('forget')");
+    run();
+    let file = dir.join("tablolar/Kaynak (kopya).csv");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "\u{feff}\"fiyat\"\r\n\"90 TL\"");
+    p.js("cur.steps[0].flow='Yok',save(),1");
+    sleep(Duration::from_secs(1));
+    assert!(command(&dir).args(["calistir", &two]).status().unwrap().success());
+    let r = read(&dir, "runs.json");
+    assert_eq!([&r[1]["code"], &r[0]["flow"], &r[0]["ok"]], [&json!("no_data"), &json!("yardim"), &json!(true)]);
+    p.js("cur.steps[0].flow='Kaynak',save(),1");
+    // Yedek geri yüklenince akışlar aynıdır ama önce sorar.
+    p.js("window.B=JSON.stringify({flows:S.flows}),window.R=null,1");
+    p.js("api('remove',{id:'yardim'}).then(()=>restore(B)).then(t=>R=t),1");
+    p.until("!!R");
+    assert_eq!(p.js("[S.flows.length,S.flows.every(f=>f.confirm)]"), json!([3, true]));
+    p.js("restore('{}').then(t=>R=t),1");
+    p.until("R.includes('değil')");
+    p.js(&format!("cur=S.flows.find(f=>f.id==='{two}'),dest={{list:cur.steps,parents:[]}},draw(),1"));
     p.press("$('forget')");
     assert_eq!(run(), json!(1), "unutunca yeniden yeni sayılır");
     p.press("$('del')");

@@ -16,7 +16,7 @@ cargo run --release -- kur
 ~/.limit-akis/bin/limit-akis panel
 ```
 
-`kur`, programı `~/.limit-akis/bin` içine kopyalar ve Claude Code ayarlarına bir `StopFailure` (`rate_limit`) hook'u ekler: `~/.claude`, `CLAUDE_CONFIG_DIR` ve Orca hesap profilleri. Değişen her ayarın yanında `.limit-akis-yedek` yedeği durur. `kaldir` hook'ları siler. Başka bir program hook'u silerse, sonraki Claude Code oturumunun açılışında o oturumun ayarına geri eklenir (`~/.limit-akis/onarim.log`); `kaldir` sonrasında eklenmez.
+`kur`, programı `~/.limit-akis/bin` içine kopyalar ve Claude Code ayarlarına bir `StopFailure` (`rate_limit`) hook'u ekler: `~/.claude`, `CLAUDE_CONFIG_DIR` ve Orca hesap profilleri. Değişen her ayarın yanında `.limit-akis-yedek` yedeği durur. `kaldir` hook'ları siler. Başka bir program hook'u silerse, açık Claude Code oturumu bir dakika içinde kendi ayarına geri ekler (`~/.limit-akis/onarim.log`); `kaldir` sonrasında eklenmez.
 
 | Komut | |
 | :- | :- |
@@ -31,17 +31,17 @@ cargo run --release -- kur
 
 ![Hazır setler](docs/setler.png)
 
-Panelde **Hazır setler**'e bas, birini seç, **Sayfayı aç** deyip satırları ve düğmeleri ekran görüntüsünde tıklayarak göster, **Akışlarıma ekle**. 58 akış var:
+Panelde **Hazır setler**'e bas, birini seç, **Sayfayı aç** deyip satırları ve düğmeleri ekran görüntüsünde tıklayarak göster, **Akışlarıma ekle**. 63 akış var:
 
 | Set | Akışlar |
 | :- | :- |
 | **Hemen dene** (8) | Kitap fiyatları, sayfa sayfa · Kitapların içine gir · Kaydırdıkça uzayan liste · Geç gelen sayfayı bekle · Listeden arama yap · Form doldur, sonucu denetle · Fiyat koşulu · Önce bağlantıları topla, sonra gez |
-| **Veri topla** (14) | Tek sayfadaki liste · Sayfa sayfa liste · Her satırın ayrıntısı · Bütün sayfaların ayrıntıları · Kaydırdıkça uzayan liste · "Daha fazla" düğmeli liste · Adres listesini gez · Numaralı sayfalar · Arama sonuçları · Günlük kayıt defteri · Bağlantı adresleri · Önce bağlantılar, sonra ayrıntılar · Yalnız yeni kayıtlar · Sütunun toplamı |
+| **Veri topla** (15) | Tek sayfadaki liste · Sayfa sayfa liste · Her satırın ayrıntısı · Bütün sayfaların ayrıntıları · Kaydırdıkça uzayan liste · "Daha fazla" düğmeli liste · Adres listesini gez · Numaralı sayfalar · Arama sonuçları · Günlük kayıt defteri · Bağlantı adresleri · Önce bağlantılar, sonra ayrıntılar · Yalnız yeni kayıtlar · Sütunun toplamı · Yazının bir parçası |
 | **Form ve kayıt** (7) | Tek form · Listeden form doldur · Her satırda sorarak form · Kayıtları bul ve değiştir · Kayıt var mı denetle · Menüden seçip listele · Son günleri süz |
 | **Toplu işlem** (7) | İşlenince kaybolanlar · Her satırdaki düğme · Yalnız koşula uyanlar · Bütün sayfalardaki düğmeler · Seç ve uygula · Adres listesinde düğme · Yalnız yeni gelenler |
-| **İzle ve haber ver** (12) | Yazı çıkınca · Yazı kaybolunca · Düğme açılınca · Değer değişince · Fiyat düşünce · Sayı aşınca · Çok ürünlü fiyat takibi · Yeni kayıt gelince · Site ayakta mı · Bitene kadar bekle · Listeye eklenenler · Mesai saatlerinde izle |
-| **Yapay zekâ ve limit** (5) | Limit dolunca mesaj yaz · Limit dolunca düğmeye bas · Limit dolunca durum yaz · Soru sırası · Uzun cevap bitince haber ver |
-| **Günlük işler** (5) | Günlük tıklama · Rapor indir · Günün özetini bildir · Kişilere tek tek mesaj · Bitince sonraki akışı başlat |
+| **İzle ve haber ver** (14) | Yazı çıkınca · Yazı kaybolunca · Düğme açılınca · Değer değişince · Fiyat düşünce · Sayı aşınca · Çok ürünlü fiyat takibi · Yeni kayıt gelince · Site ayakta mı · Bitene kadar bekle · Listeye eklenenler · Mesai saatlerinde izle · Eskisi ve yenisi · Listede duruma göre haber |
+| **Yapay zekâ ve limit** (6) | Limit dolunca mesaj yaz · Limit dolunca düğmeye bas · Limit dolunca durum yaz · Soru sırası · Uzun cevap bitince haber ver · Limit yenilenince mesaj yaz |
+| **Günlük işler** (6) | Günlük tıklama · Rapor indir · Günün özetini bildir · Kişilere tek tek mesaj · Bitince sonraki akışı başlat · Her gün CSV dosyasına |
 
 "Hemen dene" setindekiler alıştırma için açılmış gerçek sitelerde çalışır ve hiçbir şey sormaz. "İzle" setindekiler yalnız okur; bu yüzden her bakışta onay istemeden çalışır ve yalnız haber varsa bildirim gösterir.
 
@@ -61,11 +61,18 @@ Setler [src/sets.json](src/sets.json) içindedir; `<<ad>>` yerine doldurulan ala
 | Tetikleyici | |
 | :- | :- |
 | Claude Code limiti dolunca | `StopFailure` hook'u ile |
+| Limit yenilenince | Hook, limit mesajındaki yenilenme saatini saklar; akış o saatten bir dakika sonra başlar. Saat okunamazsa bildirim gelir. Gece çalışacaksa "Önce bana sor"u kapat |
 | Her N dakikada bir / her gün saatinde | Böyle bir akış varken dakikada bir bakan LaunchAgent (`dev.limit-akis.saat`) kurulur, kalmayınca silinir. Mac o saatte uykudaysa uyanınca çalışır |
 | Günler, çalışma saatleri | Saatli akışı yalnız seçtiğin günlerde, aralıklı akışı yalnız `09:00-18:00` gibi bir aralıkta çalıştırır |
 | Olay adı | Herhangi bir betik, Kısayol ya da araç `~/.limit-akis/bin/limit-akis olay AD` der |
 
 **Bitince başlat**: akış başarıyla bitince, "Olay adı" kutusunda bu ad olan akışları başlatır. Birbirini başlatan akışlarda her biri zincirde bir kez çalışır.
+
+**Hata olursa başlat**: akış hatayla durunca aynı şekilde başka bir akışı başlatır; sen durdurduysan ya da onay vermediysen başlatmaz.
+
+**CSV dosyasına da yaz**: kaydedilenler her çalışmada `~/.limit-akis/tablolar` içindeki dosyaya yazılır; paneldeki **CSV klasörünü aç** ile bulunur.
+
+**Akışları yedekle** bütün akışları tek dosyaya indirir, **Yedekten yükle** geri koyar. Dosyada yazdığın değerler de vardır.
 
 **Kayıtları biriktir**: her çalışmanın sonuçları tarihiyle öncekilerin altına eklenir (en çok 5.000 satır).
 
@@ -116,13 +123,13 @@ Hepsi iç içe kullanılabilir.
 
 Yanında **koşul** (… ise / değilse), **döngüden çık** ve **sonraki tura geç** adımları vardır. "Hatalı turu atla" açıksa bir turdaki hata akışı durdurmaz; o turun alınamayan hücreleri boş kalır.
 
-Koşullar: öğe var/yok, metin görünüyor/görünmüyor, yazılı düğme basılabilir/basılamaz, kaydedilen değer geçen çalışmadan farklı, sayı bir sınırın altında/üstünde. **Kayıt yeniyse** koşulu, önceki çalışmalarda işlenmiş kayıtları atlar; işlemi yarıda kalan kayıt sonra yeniden denenir. Baştan başlamak için **Görülen kayıtları unut**. **Bildirim göster** adımı akışı durdurmadan haber verir.
+Koşullar: öğe var/yok, metin görünüyor/görünmüyor, yazılı düğme basılabilir/basılamaz, kaydedilen değer geçen çalışmadan farklı, değerin içinde bir yazı geçiyor/geçmiyor, sayı bir sınırın altında/üstünde. **Kayıt yeniyse** koşulu, önceki çalışmalarda işlenmiş kayıtları atlar; işlemi yarıda kalan kayıt sonra yeniden denenir. Baştan başlamak için **Görülen kayıtları unut**. **Bildirim göster** adımı akışı durdurmadan haber verir.
 
 İşlendikçe listeden kaybolan öğelerde (ör. "arşivle") "her öğe için" yerine "bu öğe varken döngü" kullan.
 
-Metinlerde ve adreslerde: `{{oge}}` listedeki satır, `{{oge.2}}` ikinci sütunu, `{{sira}}` tur numarası, `{{ad}}` "Kaydet" ile kaydedilmiş değer, `{{bugun}}`, `{{bugun-7}}`, `{{bugun|yyyy-aa-gg}}` tarih, `{{saat}}` saat. **Hesapla** adımı bunlarla toplama, çarpma yapar: `{{toplam}} + {{fiyat}}`.
+Metinlerde ve adreslerde: `{{oge}}` listedeki satır, `{{oge.2}}` ikinci sütunu, `{{sira}}` tur numarası, `{{ad}}` "Kaydet" ile kaydedilmiş değer, `{{bugun}}`, `{{bugun-7}}`, `{{bugun|yyyy-aa-gg}}` tarih, `{{saat}}` saat, `{{onceki.ad}}` önceki çalışmadaki değer. **Hesapla** adımı bunlarla toplama, çarpma yapar: `{{toplam}} + {{fiyat}}`.
 
-**Kaydet** yazının yanında bağlantı ve resim adresini de alır. **Menüden seç** açılır menülerde, **Yaz** takvim alanlarında da çalışır.
+**Kaydet** yazının yanında bağlantı ve resim adresini de alır; "şundan sonrası / öncesi" ile yazının yalnız bir parçasını. **Menüden seç** açılır menülerde, **Yaz** takvim alanlarında da çalışır.
 
 ![Sonuçlar](docs/sonuc.png)
 
@@ -130,7 +137,7 @@ Hata yeri `1[2].3` gibi yazılır: 1. adımdaki döngünün 2. turunda 3. adım.
 
 ## Gizlilik ve güvenlik
 
-- Akışı silmek, siteden kaydedilenleri ve geçmişini de siler.
+- Akışı silmek, siteden kaydedilenleri ve geçmişini de siler; `tablolar` içindeki CSV dosyası kalır.
 - Akışlar ve kaydedilen metinler `~/.limit-akis/data` içindedir (yalnız senin kullanıcın okuyabilir, **şifreli değildir**). Akışa şifre yazma; siteye Chrome'da önceden giriş yap.
 - Ekran görüntüleri diske yazılmaz. Çalışma kaydında adım yolları, hata kodları, sayılar ve hata anındaki sayfanın metinsiz iskeleti bulunur.
 - Panel yalnız `127.0.0.1`'i dinler ve her açılışta yeni bir anahtar ister.

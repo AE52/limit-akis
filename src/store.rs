@@ -42,6 +42,21 @@ pub fn write(name: &str, v: &Value) -> io::Result<()> {
     fs::rename(tmp, dir.join(name))
 }
 
+pub fn tables() -> io::Result<PathBuf> {
+    data()?; // kök klasörü yalnız bu kullanıcıya açar
+    let dir = root().join("tablolar");
+    DirBuilder::new().recursive(true).mode(0o700).create(&dir)?;
+    Ok(dir)
+}
+
+pub fn table(name: &str, text: &str) -> io::Result<()> {
+    let dir = tables()?;
+    let tmp = dir.join(format!(".{}.tmp", std::process::id()));
+    let mut f = OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
+    f.write_all(text.as_bytes())?;
+    fs::rename(tmp, dir.join(format!("{name}.csv")))
+}
+
 pub fn flows() -> io::Result<Vec<Flow>> {
     Ok(serde_json::from_value(read("flows.json", json!([]))?)?)
 }

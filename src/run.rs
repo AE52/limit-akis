@@ -90,7 +90,10 @@ impl Why<'_> {
             Why::Limit => f.enabled && rested(last("triggered.json")?),
             Why::Event(name) => !name.is_empty() && *name == f.event && rested(last("triggered.json")?),
             Why::Then(name) => !name.is_empty() && *name == f.event,
-            Why::Clock => f.scheduled() && clock_due(f, last("clock.json")?, store::now()),
+            Why::Clock => f.scheduled() && {
+                let (last, now) = (last("clock.json")?, store::now());
+                clock_due(f, last, now) || (f.on_reset && reset_due(&store::read("limit.json", json!([]))?, last, now))
+            },
         })
     }
 
@@ -107,6 +110,11 @@ impl Why<'_> {
         store::update(file, json!({}), |v| Ok(v[&f.id] = store::now().into()))?;
         Ok(ask(why))
     }
+}
+
+/// Yenilenme anından bir dakika sonra: sunucunun saati biraz geride olabilir.
+pub fn reset_due(resets: &Value, last: u64, now: u64) -> bool {
+    resets.as_array().into_iter().flatten().filter_map(Value::as_u64).any(|t| (last + 1..=now).contains(&(t + 60_000)))
 }
 
 pub fn clock_due(f: &Flow, last: u64, now: u64) -> bool {
@@ -172,6 +180,12 @@ fn batch(why: &Why, ran: &mut Vec<String>, events: &mut VecDeque<String>) -> Res
         if o.ok && !f.then.is_empty() {
             events.push_back(f.then.clone());
         }
+        if !o.ok && !f.on_fail.is_empty() && !matches!(o.code, "cancelled" | "declined") {
+            events.push_back(f.on_fail.clone());
+        }
+        if f.csv && !o.out.is_empty() && write_csv(&f).is_err() {
+            notify(&format!("{}: CSV dosyası yazılamadı", f.name));
+        }
         // Kendi bildirimini gönderen akış, haber yokken "tamamlandı" demesin.
         if o.ok && lint::has(&serde_json::to_value(&f.steps)?, &["notify"]) {
             continue;
@@ -200,7 +214,8 @@ const SEEN: usize = 20_000;
 const HISTORY_ROWS: usize = 5_000;
 
 fn keep(f: &Flow, o: &Outcome) -> io::Result<()> {
-    if serde_json::to_string(&f.steps)?.contains("\"kind\":\"changed\"") && !o.memory.is_empty() {
+    let steps = serde_json::to_string(&f.steps)?;
+    if (steps.contains("\"kind\":\"changed\"") || steps.contains("onceki.")) && !o.memory.is_empty() {
         store::update("memory.json", json!({}), |v| {
             for (k, x) in &o.memory {
                 v[&f.id][k] = x.clone();
@@ -254,6 +269,36 @@ pub fn append(old: &mut Value, new: &Map<String, Value>, at: u64) {
     }
 }
 
+/// Paneldeki "CSV indir" ile aynı biçim; dosya her çalışmada yenilenir.
+pub fn csv(table: &Value) -> String {
+    let cell = |t: &str| {
+        // Tabloda formül olarak çalışmasın.
+        let guard = if t.starts_with(['=', '+', '-', '@', '\t']) { "'" } else { "" };
+        format!("\"{guard}{}\"", t.replace('"', "\"\""))
+    };
+    let columns: Vec<_> = table.as_object().into_iter().flatten().collect();
+    let rows = columns.iter().filter_map(|(_, c)| c.as_array()).map(Vec::len).max().unwrap_or(0);
+    let mut out = String::from("\u{feff}") + &columns.iter().map(|(k, _)| cell(k)).collect::<Vec<_>>().join(";");
+    for i in 0..rows {
+        let row = columns.iter().map(|(_, c)| match &c[i] {
+            Value::Number(n) => cell(&n.as_u64().and_then(|t| Some(format!("{} {}", when::value("bugun", t)?, when::value("saat", t)?))).unwrap_or_default()),
+            v => cell(v.as_str().unwrap_or_default()),
+        });
+        out += "\r\n";
+        out += &row.collect::<Vec<_>>().join(";");
+    }
+    out
+}
+
+fn write_csv(f: &Flow) -> io::Result<()> {
+    let table = store::read(if f.keep_history { "history.json" } else { "results.json" }, json!({}))?[&f.id].take();
+    let mut name: String = f.name.chars().map(|c| if c.is_control() || matches!(c, '/' | ':') { '-' } else { c }).take(80).collect();
+    if name.trim_start_matches('.').is_empty() || store::flows()?.iter().any(|o| o.id != f.id && o.name.to_lowercase() == f.name.to_lowercase()) {
+        name += &format!(" {}", edit::hash(&f.id).get(..6).unwrap_or_default());
+    }
+    store::table(name.trim_start_matches('.'), &csv(&table))
+}
+
 /// Kayda adım değeri ya da sayfa metni yazılmaz.
 fn record(f: &Flow, o: &Outcome) -> io::Result<()> {
     let run = json!({"flow": f.id, "at": store::now(), "ok": o.ok, "step": o.step, "code": o.code, "actions": o.actions, "skipped": o.skipped, "capped": o.capped,
@@ -273,10 +318,28 @@ pub fn is_usage_limit(input: &Value) -> bool {
     input["error"] == "rate_limit" && !said.contains("not your usage limit") && !said.contains("temporarily limiting")
 }
 
-/// Hook: girdiyi yalnız sınıflandırır, saklamaz.
+/// Hook: girdiyi yalnız sınıflandırır; sakladığı tek şey limitin yenilenme anıdır.
 pub fn trigger() -> Result<(), Box<dyn Error>> {
     let input: Value = serde_json::from_reader(io::stdin().lock())?;
-    if is_usage_limit(&input) && store::flows()?.iter().any(|f| f.enabled) {
+    if !is_usage_limit(&input) {
+        return Ok(());
+    }
+    let flows = store::flows()?;
+    if flows.iter().any(|f| f.on_reset) {
+        let said = |k: &str| when::reset(input[k].as_str().unwrap_or_default(), store::now());
+        match said("last_assistant_message").or_else(|| said("error_details")) {
+            // Her hesabın limiti ayrı yenilenir; aynı limit birkaç kez bildirilebilir.
+            Some(at) => store::update("limit.json", json!([]), |v| {
+                let now = store::now();
+                let mut all: Vec<u64> = v.as_array().into_iter().flatten().filter_map(Value::as_u64).filter(|t| t + 7 * 86_400_000 > now && t.abs_diff(at) > 60_000).collect();
+                all.push(at);
+                *v = all.into();
+                Ok(())
+            })?,
+            None => notify("Limitin ne zaman yenileneceği okunamadı; “limit yenilenince” akışları bu kez çalışmayacak."),
+        }
+    }
+    if flows.iter().any(|f| f.enabled) {
         detach(&["calistir", "--limit"])?;
     }
     Ok(())

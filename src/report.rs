@@ -20,6 +20,7 @@ pub fn explain(code: &str) -> &'static str {
         "not_a_number" => "below/above koşulunun ya da calc formülünün kullandığı metinde sayı yok (ya da sıfıra bölündü): save yanlış öğeyi almış ya da öğe boş olabilir.",
         "option_not_found" => "Açılır menüde bu yazıda etkin bir seçenek yok ya da hedef gerçek bir select değil. Sitenin kendi çizdiği menülerde select yerine iki click kullan: önce menü, sonra seçenek.",
         "no_attribute" => "Öğede save.attr ile istenen özellik yok: href için bağlantının, src için resmin kendisini ya da onu içeren öğeyi hedefle.",
+        "no_match" => "save.after ya da save.before yazısı öğenin metninde geçmiyor. Büyük-küçük harf aynı olmalı; daha geniş bir öğe hedeflemek de çözebilir.",
         "no_data" => "forSaved'in istediği sütun yok: adı farklı, kaynak akış hiç kayıt yapmamış ya da o adda akış yok.",
         "bad_formula" => "calc formülü okunamadı: yalnız sayı, {{ad}}, + - * / ve parantez olur.",
         "bad_date" => "Takvim ya da saat alanına uymayan değer. Tarih gg.aa.yyyy ya da yyyy-aa-gg, saat SS:DD olmalı.",

@@ -672,6 +672,22 @@
       }
      ]
     }
+   },
+   {
+    "id": "topla-parca",
+    "name": "Yazının bir parçası",
+    "about": "Uzun bir yazıdan yalnız istediğin kısmı alır, örneğin “Sipariş no:” sonrasını.",
+    "fields": [
+     {"key": "url", "kind": "url", "label": "Sayfanın adresi"},
+     {"key": "d1", "kind": "css", "label": "Yazının olduğu yer", "hint": "Sayfada ona tıkla"},
+     {"key": "sonra", "kind": "text", "label": "Şundan sonrası", "default": ":"}
+    ],
+    "flow": {
+     "name": "Yazının bir parçası",
+     "goal": "Uzun bir yazıdan yalnız istediğin kısmı alır, örneğin “Sipariş no:” sonrasını.",
+     "url": "<<url>>",
+     "steps": [{"type": "save", "selector": "<<d1>>", "after": "<<sonra>>", "name": "parça"}]
+    }
    }
   ]
  },
@@ -1474,6 +1490,73 @@
       }
      ]
     }
+   },
+   {
+    "id": "izle-fark",
+    "name": "Eskisi ve yenisi",
+    "about": "Değer değişince eski ve yeni halini birlikte bildirir.",
+    "fields": [
+     {"key": "url", "kind": "url", "label": "Sayfanın adresi"},
+     {"key": "deger", "kind": "css", "label": "İzlenecek yer", "hint": "Sayfada ona tıkla"},
+     {"key": "dk", "kind": "number", "label": "Kaç dakikada bir", "default": "15"}
+    ],
+    "flow": {
+     "name": "Eskisi ve yenisi",
+     "goal": "Değer değişince eski ve yeni halini birlikte bildirir.",
+     "url": "<<url>>",
+     "everyMin": "<<dk>>",
+     "confirm": false,
+     "steps": [
+      {"type": "save", "selector": "<<deger>>", "name": "değer"},
+      {
+       "type": "if",
+       "cond": {"kind": "changed", "value": "değer"},
+       "steps": [{"type": "notify", "text": "{{onceki.değer}} → {{değer}}"}]
+      }
+     ]
+    }
+   },
+   {
+    "id": "izle-durum",
+    "name": "Listede duruma göre haber",
+    "about": "Durumunda aradığın yazı geçen her satırı bir kez bildirir.",
+    "fields": [
+     {"key": "url", "kind": "url", "label": "Sayfanın adresi"},
+     {"key": "liste", "kind": "list", "label": "Satırlar", "hint": "Listedeki bir satıra tıkla"},
+     {"key": "a", "kind": "item", "label": "Satırın adı", "hint": "Bir satırın içindeki yazıya tıkla"},
+     {"key": "durum", "kind": "item", "label": "Durum sütunu", "hint": "Bir satırın içindeki yazıya tıkla"},
+     {"key": "yazi", "kind": "text", "label": "Aranan durum", "default": "Tamamlandı"},
+     {"key": "dk", "kind": "number", "label": "Kaç dakikada bir", "default": "15"}
+    ],
+    "flow": {
+     "name": "Listede duruma göre haber",
+     "goal": "Durumunda aradığın yazı geçen her satırı bir kez bildirir.",
+     "url": "<<url>>",
+     "everyMin": "<<dk>>",
+     "confirm": false,
+     "steps": [
+      {
+       "type": "forEach",
+       "selector": "<<liste>>",
+       "max": 500,
+       "steps": [
+        {"type": "save", "selector": "<<durum>>", "item": true, "temp": true, "name": "durum"},
+        {
+         "type": "if",
+         "cond": {"kind": "has", "value": "{{durum}}", "than": "<<yazi>>"},
+         "steps": [
+          {"type": "save", "selector": "<<a>>", "item": true, "temp": true, "name": "ad"},
+          {
+           "type": "if",
+           "cond": {"kind": "new", "value": "ad"},
+           "steps": [{"type": "notify", "text": "{{ad}}: {{durum}}"}]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
    }
   ]
  },
@@ -1588,6 +1671,24 @@
       },
       {"type": "notify", "text": "Cevap bitti."}
      ]
+    }
+   },
+   {
+    "id": "limit-yenilenince",
+    "name": "Limit yenilenince mesaj yaz",
+    "about": "Dolan limit yenilenince açtığın sayfadaki kutuya hazır mesajını yazıp gönderir.",
+    "fields": [
+     {"key": "url", "kind": "url", "label": "Sayfanın adresi"},
+     {"key": "kutu", "kind": "css", "label": "Mesaj kutusu", "hint": "Sayfada ona tıkla"},
+     {"key": "mesaj", "kind": "value", "label": "Mesaj"}
+    ],
+    "flow": {
+     "name": "Limit yenilenince mesaj yaz",
+     "goal": "Dolan limit yenilenince açtığın sayfadaki kutuya hazır mesajını yazıp gönderir.",
+     "url": "<<url>>",
+     "onReset": true,
+     "keepTab": true,
+     "steps": [{"type": "type", "selector": "<<kutu>>", "value": "<<mesaj>>", "clear": true, "submit": true}, {"type": "sleep", "seconds": 3}]
     }
    }
   ]
@@ -1714,6 +1815,35 @@
      "dailyAt": "<<saat>>",
      "then": "<<olay>>",
      "steps": [{"type": "click", "text": "<<dugme>>"}, {"type": "waitText", "text": "<<tamam>>"}]
+    }
+   },
+   {
+    "id": "gunluk-dosya",
+    "name": "Her gün CSV dosyasına",
+    "about": "Listeyi her gün tarihiyle aynı CSV dosyasına ekler; Numbers ya da Excel ile açılır.",
+    "fields": [
+     {"key": "url", "kind": "url", "label": "Sayfanın adresi"},
+     {"key": "liste", "kind": "list", "label": "Satırlar", "hint": "Listedeki bir satıra tıkla"},
+     {"key": "a", "kind": "item", "label": "1. sütun", "hint": "Bir satırın içindeki yazıya tıkla"},
+     {"key": "b", "kind": "item", "label": "2. sütun", "hint": "Bir satırın içindeki yazıya tıkla", "optional": true},
+     {"key": "saat", "kind": "time", "label": "Her gün saat", "default": "09:00"}
+    ],
+    "flow": {
+     "name": "Her gün CSV dosyasına",
+     "goal": "Listeyi her gün tarihiyle aynı CSV dosyasına ekler; Numbers ya da Excel ile açılır.",
+     "url": "<<url>>",
+     "dailyAt": "<<saat>>",
+     "keepHistory": true,
+     "csv": true,
+     "confirm": false,
+     "steps": [
+      {
+       "type": "forEach",
+       "selector": "<<liste>>",
+       "max": 500,
+       "steps": [{"type": "save", "selector": "<<a>>", "item": true, "name": "sütun 1"}, {"type": "save", "selector": "<<b>>", "item": true, "name": "sütun 2"}]
+      }
+     ]
     }
    }
   ]

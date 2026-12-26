@@ -194,6 +194,10 @@ impl<'a> Engine<'a> {
                 let now = self.vars.get(&c.value).ok_or(End::Fail("unknown_var"))?;
                 return Ok(!now.is_empty() && !self.past.seen.contains(&(c.value.clone(), now.clone())));
             }
+            CondKind::Has | CondKind::HasNot => {
+                let found = low(&self.fill(&c.value, false)?).contains(&low(&self.fill(&c.than, false)?));
+                return Ok(found == (c.kind == CondKind::Has));
+            }
             CondKind::Below | CondKind::Above => {
                 let n = |t: &str| self.fill(t, false).and_then(|t| number(&t).ok_or(End::Fail("not_a_number")));
                 let (a, b) = (n(&c.value)?, n(&c.than)?);
@@ -213,6 +217,14 @@ impl<'a> Engine<'a> {
         format!("{name}|{}|{}", self.vars.get("oge").map_or("", String::as_str), at.join("."))
     }
 
+    fn value(&self, name: &str) -> Option<String> {
+        self.vars.get(name).cloned().or_else(|| {
+            // Önceki çalışmada yoksa boş: ilk çalışma hata vermesin.
+            let old = name.strip_prefix("onceki.").filter(|n| self.vars.contains_key(*n))?;
+            Some(self.past.memory[self.memory_key(old)].as_str().unwrap_or_default().into())
+        }).or_else(|| when::value(name, store::now()))
+    }
+
     /// {{oge}}, {{oge.2}}, {{sira}}, {{bugun}}, {{saat}} ve kaydedilmiş {{ad}} değerlerini yerine koyar.
     fn fill(&self, template: &str, in_url: bool) -> Result<String, End> {
         let encode = in_url && !template.trim_start().starts_with("{{");
@@ -220,7 +232,7 @@ impl<'a> Engine<'a> {
         while let Some((before, after)) = rest.split_once("{{") {
             let Some((name, tail)) = after.split_once("}}") else { break };
             let name = name.trim();
-            let value = self.vars.get(name).cloned().or_else(|| when::value(name, store::now())).ok_or(End::Fail("unknown_var"))?;
+            let value = self.value(name).ok_or(End::Fail("unknown_var"))?;
             out.push_str(before);
             if encode { out.push_str(&percent(&value)) } else { out.push_str(&value) }
             rest = tail;
@@ -420,7 +432,7 @@ impl<'a> Engine<'a> {
                 }
                 Ok(())
             }
-            Step::Save { target, name, attr, temp } => {
+            Step::Save { target, name, attr, temp, after, before } => {
                 if target.selector.is_none() && target.text.is_none() {
                     return Err(End::Fail("element_not_found"));
                 }
@@ -430,7 +442,8 @@ impl<'a> Engine<'a> {
                 } else {
                     self.js("attr", json!([attr]))?
                 };
-                let text = text.as_str().ok_or(End::Fail("no_attribute"))?.trim().to_string();
+                let text = text.as_str().ok_or(End::Fail("no_attribute"))?;
+                let text = between(text, after, before).ok_or(End::Fail("no_match"))?.trim().to_string();
                 self.keep(name, text, !temp);
                 Ok(())
             }
@@ -447,8 +460,8 @@ impl<'a> Engine<'a> {
             }
             Step::Calc { name, formula, keep } => {
                 // Toplanan değer ilk turda henüz yoktur: 0 sayılır.
-                let n = calc(formula, |v| match self.vars.get(v) {
-                    Some(t) => number(t).ok_or("not_a_number"),
+                let n = calc(formula, |v| match self.value(v) {
+                    Some(t) => number(&t).ok_or("not_a_number"),
                     None if v == name => Ok(0.0),
                     None => Err("unknown_var"),
                 });
@@ -473,6 +486,9 @@ impl<'a> Engine<'a> {
             Step::Sleep { seconds } => self.rest(secs(*seconds)),
             Step::Scroll { to } => {
                 let params = if to == "bottom" || to == "top" { json!({"to": to}) } else { json!({}) };
+                if to == "bottom" && self.js("nudge", json!([]))? == true {
+                    self.rest(Duration::from_millis(150))?;
+                }
                 self.call("scroll", params)?;
                 self.rest(Duration::from_millis(500))
             }
@@ -600,6 +616,15 @@ fn saves(steps: &[Step]) -> Vec<&str> {
 /// Yeniden denemenin ya da turu atlamanın çözmeyeceği hatalar.
 fn fatal(code: &str) -> bool {
     matches!(code, "cancelled" | "declined" | "step_limit" | "tab_closed" | "stopped" | "chrome_not_connected" | "chrome_disconnected" | "blocked_site" | "no_item" | "unknown_var" | "no_data" | "bad_formula")
+}
+
+fn between<'a>(text: &'a str, after: &str, before: &str) -> Option<&'a str> {
+    let rest = if after.is_empty() { text } else { text.split_once(after)?.1 };
+    if before.is_empty() { Some(rest) } else { Some(rest.split_once(before)?.0) }
+}
+
+fn low(t: &str) -> String {
+    t.replace('I', "ı").replace('İ', "i").to_lowercase()
 }
 
 fn secs(s: f64) -> Duration {

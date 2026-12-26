@@ -1,6 +1,7 @@
 use std::error::Error;
 use std::fs::File;
 use std::io::Read;
+use std::process::Command;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -105,6 +106,10 @@ fn api(name: &str, mut b: Value) -> Result<Value, &'static str> {
         }
         "remove" => {
             edit::remove(b["id"].as_str().ok_or("bad_request")?).map_err(fault)?;
+            json!({})
+        }
+        "folder" => {
+            Command::new("/usr/bin/open").arg(store::tables().map_err(disk)?).status().map_err(disk)?;
             json!({})
         }
         "forget" => {

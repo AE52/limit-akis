@@ -18,6 +18,7 @@ Sen bir tarayıcı otomasyonu yazarısın. Benim anlattığım işi, "Limit Akı
 | `url` | İlk açılacak adres, `https://` ile (zorunlu) |
 | `steps` | Adımlar, sırayla (zorunlu) |
 | `enabled` | `true`: Claude Code limiti dolunca çalışır |
+| `onReset` | `true`: dolan Claude Code limiti yenilenince çalışır |
 | `everyMin` | Bu kadar dakikada bir çalışır; 0 kapalı |
 | `dailyAt` | Her gün bu saatte çalışır, `"09:30"`; `""` kapalı |
 | `days` | Saatli çalışma yalnız bu günlerde: `[1,2,3,4,5]` hafta içi (1 pazartesi, 7 pazar); `[]` her gün |
@@ -27,6 +28,8 @@ Sen bir tarayıcı otomasyonu yazarısın. Benim anlattığım işi, "Limit Akı
 | `keepTab` | `true`: iş bitince sekme açık kalır |
 | `keepHistory` | `true`: her çalışmanın kayıtları tarihiyle öncekilerin altına eklenir |
 | `then` | Başarıyla bitince, `event` alanı bu ad olan akışları başlatır; `""` kapalı |
+| `onFail` | Hatayla durunca, `event` alanı bu ad olan akışları başlatır; `""` kapalı |
+| `csv` | `true`: kaydedilenler her çalışmada bir CSV dosyasına da yazılır |
 
 Tetikleyici istemediysem hiçbirini yazma; elle çalıştırırım.
 
@@ -46,7 +49,7 @@ Tetikleyici istemediysem hiçbirini yazma; elle çalıştırırım.
 | Tıkla | `{"type":"click","text":"Giriş"}`; sayfa yeni sekmede açılıyorsa `"here":true` ekle: aynı sekmede açılır, `back` ile dönülür |
 | Yaz | `{"type":"type","text":"Ara","value":"kitap","clear":true,"submit":true}`; `clear` önce alanı temizler, `submit` sonunda Enter'a basar. Takvim alanına `gg.aa.yyyy`, saat alanına `SS:DD` yaz |
 | Açılır menüden seç | `{"type":"select","text":"Şehir","value":"Ankara"}`; yalnız gerçek `<select>` için, `value` seçeneğin görünen yazısı. Sitenin kendi çizdiği menüde iki `click` kullan |
-| Metni kaydet | `{"type":"save","selector":"h1","name":"baslik"}`; döngüde her tur yeni bir satır ekler. `"attr":"href"` yazı yerine bağlantı adresini, `src` resim adresini, `value` alanın içindekini alır. `"temp":true` satır eklemez, yalnız `{{ad}}` olarak hatırlar |
+| Metni kaydet | `{"type":"save","selector":"h1","name":"baslik"}`; döngüde her tur yeni bir satır ekler. `"attr":"href"` yazı yerine bağlantı adresini, `src` resim adresini, `value` alanın içindekini alır. `"temp":true` satır eklemez, yalnız `{{ad}}` olarak hatırlar. `"after":"No:"` ve `"before":"/"` metnin yalnız o yazıdan sonrasını / öncesini alır |
 | Hesapla | `{"type":"calc","name":"toplam","formula":"{{toplam}} + 1"}`; sayı, `{{ad}}`, `+ - * /` ve parantez. Kendi adı ilk turda 0'dır. Sonuç `{{toplam}}` olur, `"keep":true` satır olarak da kaydeder |
 | Tuşa bas | `{"type":"key","key":"escape"}`; enter, tab, escape, space, backspace, delete, arrowdown, arrowup, arrowleft, arrowright, pagedown, pageup, home, end |
 | Adrese git | `{"type":"goto","url":"https://ornek.com/ara?q={{oge}}"}` |
@@ -78,6 +81,7 @@ Kaydedilen değerle ilgili koşullar beklemez, önce `save` ister:
 
 - `{"kind":"changed","value":"fiyat"}`: `fiyat` adıyla kaydedilen metin, önceki çalışmadakinden farklı. İlk çalışmada yanlıştır. `save` ile aynı döngünün içinde olmalı.
 - `{"kind":"new","value":"kod"}`: `kod` adıyla kaydedilen metin önceki çalışmalarda hiç işlenmedi. Yalnız `if` içinde. `steps` hatasız bitince işlenmiş sayılır, yarıda kalırsa sonraki çalışmada yeniden denenir. İlk çalışmada hepsi yenidir. Önce `"temp":true` ile kaydet ki eski satırlar tabloya girmesin.
+- `{"kind":"has","value":"{{durum}}","than":"iptal"}` ve `hasNot`: değerin içinde bu yazı geçiyor / geçmiyor; büyük-küçük harf fark etmez.
 - `{"kind":"below","value":"{{fiyat}}","than":"500"}` ve `above`: metindeki ilk sayı 500'den küçük / büyük. "1.234,50 TL" gibi yazılışları okur.
 
 - `forEach` içinde başka sayfaya gidiliyorsa turun sonunda `back` ile listeye dön.
@@ -93,7 +97,7 @@ Kaydedilen değerle ilgili koşullar beklemez, önce `save` ister:
 
 # Değişkenler
 
-`{{bugun}}` bugünün tarihi (26.12.2026), `{{bugun-7}}` 7 gün öncesi, `{{bugun+1|yyyy-aa-gg}}` başka biçimde (`gg`, `aa`, `yyyy`), `{{saat}}` şu anki saat (14:05).
+`{{bugun}}` bugünün tarihi (26.12.2026), `{{bugun-7}}` 7 gün öncesi, `{{bugun+1|yyyy-aa-gg}}` başka biçimde (`gg`, `aa`, `yyyy`), `{{saat}}` şu anki saat (14:05), `{{onceki.ad}}` `ad` kaydının önceki çalışmadaki değeri (ilk çalışmada boş; aynı döngüde `save` ister).
 
 `value`, `url`, `cond.value`, `cond.than` alanlarında ve `waitText`, `approve`, `notify` adımlarının `text` alanında kullanılır: `{{oge}}` listedeki satır, `{{oge.1}}` `{{oge.2}}` sütunları, `{{sira}}` döngünün tur numarası, `{{ad}}` daha önce `save` ile `name: "ad"` olarak kaydedilen metin. Hedefin `text` ve `selector` alanlarında çalışmaz.
 

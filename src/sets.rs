@@ -17,7 +17,7 @@ fn items() -> impl Iterator<Item = &'static Value> {
 pub fn catalog() -> Value {
     let mut all = SETS.clone();
     for i in all.as_array_mut().into_iter().flatten().flat_map(|s| s["items"].as_array_mut().into_iter().flatten()) {
-        i["triggers"] = json!({"claudeLimit": i["flow"]["enabled"] == true, "everyMin": !i["flow"]["everyMin"].is_null(), "dailyAt": !i["flow"]["dailyAt"].is_null()});
+        i["triggers"] = json!({"claudeLimit": i["flow"]["enabled"] == true, "claudeLimitReset": i["flow"]["onReset"] == true, "everyMin": !i["flow"]["everyMin"].is_null(), "dailyAt": !i["flow"]["dailyAt"].is_null()});
         i.as_object_mut().map(|o| o.remove("flow"));
     }
     all

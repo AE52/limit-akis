@@ -8,7 +8,7 @@ use limit_akis::calc::{calc, show};
 use limit_akis::engine::{End, Engine, Host, Outcome, Past, number};
 use limit_akis::flow::{Flow, Step};
 use limit_akis::import::{PROMPT, parse};
-use limit_akis::run::{append, clock_due, is_usage_limit, today_at};
+use limit_akis::run::{append, clock_due, csv, is_usage_limit, reset_due, today_at};
 use limit_akis::{engine::run_flow, install::with_hook};
 use limit_akis::{edit, lint, mcp, sets, when};
 use serde_json::{Value, json};
@@ -42,7 +42,7 @@ impl Browser for Fake {
                         some(json!(args[1] != "bad"))
                     }
                     "arm" | "stamp" | "fresh" => some(json!(true)),
-                    "dated" => some(json!(false)),
+                    "dated" | "nudge" => some(json!(false)),
                     "attr" => some(json!(format!("https://x/{}", self.marks.borrow().len()))),
                     "choose" => some(json!(args[0] == "Ankara")),
                     "leaving" => some(json!(false)),
@@ -531,4 +531,57 @@ fn import_checks_the_new_steps() {
     assert!(!bad(json!({"type": "goto", "url": "https://a/?d={{bugun-1|yyyy-aa-gg}}"})) && bad(json!({"type": "goto", "url": "https://a/{{dun}}"})));
     let top = |k: &str, v: Value| { let mut f = json!({"name": "a", "url": "https://a", "steps": [{"type": "back"}]}); f[k] = v; parse(&f.to_string()).is_err() };
     assert!(top("days", json!([8])) && top("hours", json!("9-18")) && !top("days", json!([1, 7])) && !top("hours", json!("09:00-18:00")));
+}
+
+#[test]
+fn reset_times_are_read_or_refused() {
+    let now = today_at(1_798_274_495_745, 14, 5); // 26.12.2026, cumartesi
+    let at = |days: u64, h, m| Some(today_at(now + days * 86_400_000, h, m));
+    for (t, want) in [
+        ("You've hit your 5-hour limit · resets 7pm", at(0, 19, 0)), ("limit · resets 7:30pm (Europe/Istanbul)", at(0, 19, 30)), ("resets 10am", at(1, 10, 0)), ("resets 12am", at(1, 0, 0)),
+        ("resets at 16:20.", at(0, 16, 20)), ("resets Dec 28 at 3pm", at(2, 15, 0)), ("resets Dec 28, 3:15 pm (UTC)", at(2, 15, 15)), ("resets Jan 2, 2027, 9am", at(7, 9, 0)),
+        ("resets Mon 9am", at(2, 9, 0)), ("resets in 2h 5m", Some(now + 125 * 60_000)), ("resets in 3 hours", Some(now + 180 * 60_000)),
+        ("resets soon", None), ("resets 7", None), ("resets 25:00", None), ("resets 13pm", None), ("limit", None), ("", None),
+    ] {
+        assert_eq!(when::reset(t, now), want, "{t}");
+    }
+    let r = json!([now]);
+    assert!(!reset_due(&r, 0, now) && reset_due(&r, 0, now + 60_000) && !reset_due(&r, now + 60_000, now + 120_000));
+}
+
+#[test]
+fn the_hook_stores_only_the_reset_time() {
+    use std::{fs, io::Write, process::{Command, Stdio}};
+    let dir = std::env::temp_dir().join(format!("limit-akis-reset-{}", std::process::id()));
+    fs::create_dir_all(dir.join("data")).unwrap();
+    fs::write(dir.join("data/flows.json"), json!([{"id": "a", "name": "a", "url": "u", "onReset": true, "steps": []}]).to_string()).unwrap();
+    for _ in 0..2 {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_limit-akis")).arg("tetik").env("LIMIT_AKIS_DIR", &dir).env("LIMIT_AKIS_QUIET", "1").stdin(Stdio::piped()).spawn().unwrap();
+        c.stdin.take().unwrap().write_all(br#"{"error":"rate_limit","last_assistant_message":"GIZLI You've hit your limit \u00b7 resets in 3h"}"#).unwrap();
+        assert!(c.wait().unwrap().success());
+    }
+    let v: Vec<u64> = serde_json::from_str(&fs::read_to_string(dir.join("data/limit.json")).unwrap()).unwrap();
+    assert_eq!(v.len(), 1, "aynı limit bir kez");
+    assert!(!dir.join("data/runs.json").exists());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn text_parts_old_values_and_text_conditions() {
+    let save = |after: &str, before: &str| json!({"type": "save", "selector": "p", "name": "a", "after": after, "before": before});
+    let out = |s: Value| { let (r, o) = go(&Fake::default(), json!([s])); (r, o.out.get("a").cloned()) };
+    assert_eq!(out(save("met", "1")), (Ok(()), Some(json!(["in"]))));
+    assert_eq!(out(save("yok", "")).0, Err(End::Fail("no_match")));
+    let f: Flow = serde_json::from_value(json!({"id": "a", "name": "a", "url": "u", "steps": [save("", ""), {"type": "notify", "text": "[{{onceki.a}}] {{a}}"},
+        {"type": "if", "cond": {"kind": "has", "value": "{{a}}", "than": "METİN"}, "steps": [{"type": "notify", "text": "var"}]}, {"type": "if", "cond": {"kind": "hasNot", "value": "{{a}}", "than": "METİN"}, "steps": [{"type": "notify", "text": "yok"}]}]})).unwrap();
+    let h = Said(RefCell::default());
+    let o = run_flow(&Fake::default(), &h, &f, Value::Null, true);
+    run_flow(&Fake::default(), &h, &f, Value::from(o.memory), true);
+    assert_eq!(*h.0.borrow(), ["[] metin1", "var", "[metin1] metin1", "var"]);
+}
+
+#[test]
+fn csv_is_safe_to_open() {
+    let t = csv(&json!({"zaman": [today_at(1_798_274_495_745, 9, 5)], "a;b": ["=1+1", "x\"y"]}));
+    assert_eq!(t, "\u{feff}\"zaman\";\"a;b\"\r\n\"26.12.2026 09:05\";\"'=1+1\"\r\n\"\";\"x\"\"y\"");
 }

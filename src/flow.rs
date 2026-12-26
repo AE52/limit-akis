@@ -27,6 +27,9 @@ pub enum CondKind {
     /// Görünen yazısı bu olan, tıklanabilir ve etkin öğe.
     Button,
     NoButton,
+    /// value içinde than yazısı geçiyor / geçmiyor.
+    Has,
+    HasNot,
     /// Bu adla kaydedilen metin, akışın önceki çalışmasındakinden farklı.
     Changed,
     /// Bu adla kaydedilen metin daha önce hiç işlenmedi. İçindeki adımlar bitince işlenmiş sayılır.
@@ -79,6 +82,11 @@ pub enum Step {
         /// Yalnız {{ad}} olarak hatırlanır, kaydedilenlere satır eklemez.
         #[serde(default, skip_serializing_if = "is_false")]
         temp: bool,
+        /// Yalnız bu yazıdan sonrası / öncesi.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        after: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        before: String,
     },
     /// Açılır menüden (select) görünen yazısıyla seçer.
     Select {
@@ -172,6 +180,9 @@ pub struct Flow {
     /// Claude Code limiti dolunca çalışır.
     #[serde(default)]
     pub enabled: bool,
+    /// Dolan limit yenilenince çalışır.
+    #[serde(default)]
+    pub on_reset: bool,
     /// Bu kadar dakikada bir; 0: kapalı.
     #[serde(default)]
     pub every_min: u64,
@@ -199,6 +210,12 @@ pub struct Flow {
     /// Başarıyla bitince bu olay adını bekleyen akışlar çalışır; boş: kapalı.
     #[serde(default)]
     pub then: String,
+    /// Hatayla durunca bu olay adını bekleyen akışlar çalışır; boş: kapalı.
+    #[serde(default)]
+    pub on_fail: String,
+    /// Kaydedilenler her çalışmada bir CSV dosyasına da yazılır.
+    #[serde(default)]
+    pub csv: bool,
     pub steps: Vec<Step>,
 }
 
@@ -213,7 +230,7 @@ impl Flow {
         Some((a * 60 + b, c * 60 + d))
     }
     pub fn scheduled(&self) -> bool {
-        self.every_min > 0 || self.daily_time().is_some()
+        self.on_reset || self.every_min > 0 || self.daily_time().is_some()
     }
 }
 

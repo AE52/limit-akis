@@ -8,7 +8,7 @@ use crate::flow::{Flow, Step};
 use crate::{calc, store, when};
 
 pub const PROMPT: &str = include_str!("../PROMPT.md");
-const KEYS: [&str; 15] = ["name", "goal", "url", "steps", "enabled", "everyMin", "dailyAt", "days", "hours", "event", "cooldownMin", "keepTab", "keepHistory", "then", "confirm"];
+const KEYS: [&str; 18] = ["name", "goal", "url", "steps", "enabled", "onReset", "everyMin", "dailyAt", "days", "hours", "event", "cooldownMin", "keepTab", "keepHistory", "then", "onFail", "csv", "confirm"];
 
 #[derive(Default)]
 struct Check {
@@ -129,6 +129,7 @@ impl Check {
             Some("changed") if !self.saved.contains(v["cond"]["value"].as_str().unwrap_or_default()) => self.errors.push(format!("{at}.cond: changed için value, daha önce save ile kaydedilen ad olmalı")),
             Some("new") if kind != "if" => self.errors.push(format!("{at}.cond: new yalnız if içinde olur")),
             Some("new") if !self.saved.contains(v["cond"]["value"].as_str().unwrap_or_default()) => self.errors.push(format!("{at}.cond: new için value, daha önce save ile kaydedilen ad olmalı")),
+            Some("has" | "hasNot") if v["cond"]["than"].as_str().is_none_or(str::is_empty) => self.errors.push(format!("{at}.cond: than gerekli: aranan yazı")),
             Some("below" | "above") if v["cond"]["than"].as_str().is_none_or(str::is_empty) => self.errors.push(format!("{at}.cond: than gerekli, ör. \"500\"")),
             _ => {}
         }
@@ -168,7 +169,7 @@ impl Check {
             let ok = match name {
                 "sira" => inside.turn,
                 n if n == "oge" || n.starts_with("oge.") => inside.list,
-                n => self.saved.contains(n) || when::value(n, store::now()).is_some(),
+                n => self.saved.contains(n.strip_prefix("onceki.").unwrap_or(n)) || when::value(n, store::now()).is_some(),
             };
             if !ok {
                 self.errors.push(format!("{at}: {{{{{name}}}}} burada tanımlı değil"));

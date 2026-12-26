@@ -67,6 +67,13 @@
     for (const e of ["pointerdown", "mousedown", "click"]) addEventListener(e, got, true);
     return true;
   };
+  // Zaten en alttayken "en alta kaydır" olay üretmez; ilk olayı kaçıran liste bir daha uzamaz. Önce biraz yukarı.
+  const nudge = () => {
+    const e = document.scrollingElement;
+    if (!e || scrollY <= 0 || e.scrollHeight - innerHeight - scrollY > 2) return false;
+    scrollTo({ top: Math.max(0, scrollY - 300), behavior: "instant" });
+    return true;
+  };
   const leaving = () => document.documentElement.hasAttribute(LEAVING);
   // Geri ve yenile: bu belge gitti mi? Tek sayfalık sitede yalnız adres değişir.
   const stamp = () => { document.documentElement.setAttribute(OLD, location.href); return true; };
@@ -191,5 +198,5 @@
     out.push(...all(document, ACT + ",h1,h2").filter((e) => !lists.some((l) => l.parent.contains(e))).slice(0, safe ? 40 : 80).map((e) => line(e, safe ? code(e) : unique(e))));
     return out.join("\n");
   };
-  return { count, outline, diag, mark, arm, missed, leaving, stamp, fresh, focus, attr, choose, dated, cond, pick };
+  return { count, outline, diag, mark, arm, missed, leaving, stamp, fresh, focus, attr, choose, dated, nudge, cond, pick };
 })()
