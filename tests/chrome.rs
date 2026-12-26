@@ -368,3 +368,51 @@ fn mcp_agent_writes_reads_the_error_and_fixes() {
     drop(p);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// Hazır setten akış: alanlar ekran görüntüsüne tıklanarak doldurulur, zincirdeki ikinci akış kendiliğinden çalışır.
+#[test]
+#[ignore = "açık Chrome ve Rustca Chrome Köprüsü ister"]
+fn set_is_filled_by_clicking_and_chains() {
+    let base = site(Arc::new(Mutex::new(vec![])));
+    let (p, dir) = start("sets");
+    p.press("$('setb')");
+    p.until("document.querySelectorAll('.cards button').length>=40");
+    p.shot("setler.png");
+    p.js("document.querySelector('[data-id=topla-sayfali]').click(),1");
+    p.press("$('sadd')");
+    assert!(p.js("$('se').textContent").as_str().unwrap().contains("Satırlar"), "eksik alanlar söylenmeli");
+    p.js(&format!("$('sprof').value='',inp('url').value='{base}/?p=1',1"));
+    p.press("$('sopen')");
+    p.until("!!sview&&$('simg').complete");
+    let tap = |key: &str, x: u32, y: u32| {
+        p.js(&format!("focusS('{key}'),(()=>{{const i=$('simg'),r=i.getBoundingClientRect();i.dispatchEvent(new MouseEvent('click',{{bubbles:true,clientX:r.left+{x}/sview.w*r.width,clientY:r.top+{y}/sview.h*r.height}}));return 1}})()"));
+        p.idle();
+        p.js(&format!("inp('{key}').value")).as_str().unwrap().to_string()
+    };
+    let list = tap("liste", 60, 85);
+    assert!(list.ends_with("> tr"), "{list}");
+    assert_eq!(tap("a", 60, 85), ":scope > td:nth-of-type(1)");
+    assert_eq!(tap("sonraki", 60, 200), "Sonraki sayfa");
+    p.shot("set-doldur.png");
+    p.press("$('sadd')");
+    p.until("$('sets').hidden&&cur?.name==='Sayfa sayfa liste'");
+    assert_eq!(p.js("stab"), Value::Null, "seçim sekmesi kapanmalı");
+
+    // İkinci akış, birincinin bitişini bekler; o da birinciyi çağırır ama zincir döngüye girmez.
+    p.js("cur.then='bitti',cur.event='basa',cur.keepHistory=true,cur.confirm=false,cur.profile='',S.flows.push({...structuredClone(cur),id:'iki',name:'İkinci',confirm:false,event:'bitti',then:'basa'}),save().then(()=>save(S.flows.at(-1))),1");
+    sleep(Duration::from_secs(1));
+    let id = p.js("cur.id").as_str().unwrap().to_string();
+    assert!(command(&dir).args(["calistir", &id]).status().unwrap().success());
+    let r = read(&dir, "runs.json");
+    let order: Vec<_> = r.as_array().unwrap().iter().map(|r| (r["flow"].as_str().unwrap(), r["ok"].as_bool().unwrap())).collect();
+    assert_eq!(order, [("iki", true), (id.as_str(), true)]);
+    assert!(command(&dir).args(["calistir", "iki"]).status().is_ok());
+    let h = &read(&dir, "history.json")["iki"];
+    assert_eq!((h["sütun 1"].as_array().unwrap().len(), h["zaman"].as_array().unwrap().len()), (12, 12), "geçmiş birikmeli: {h}");
+    p.until("!!S.history?.iki");
+    p.js("api('remove',{id:'iki'}).then(()=>1),1");
+    sleep(Duration::from_secs(1));
+    assert!(read(&dir, "history.json")["iki"].is_null() && read(&dir, "results.json")["iki"].is_null(), "akışla birlikte verisi de silinmeli");
+    drop(p);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

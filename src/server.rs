@@ -9,7 +9,7 @@ use tiny_http::{Header, Method, Request, Response, Server};
 use crate::bridge::{Bridge, Browser, code_of};
 use crate::engine::{End, Engine, Host};
 use crate::flow::{Flow, Step};
-use crate::{edit, import, report, run, store};
+use crate::{edit, import, report, run, sets, store};
 
 const PANEL: &str = include_str!("panel.html");
 const MAX_BODY: u64 = 8 << 20;
@@ -26,6 +26,7 @@ impl Host for Recording {
     fn stopped(&self) -> bool { false }
     fn progress(&self, _: &str, _: u64) {}
     fn approve(&self, _: &str) -> bool { true }
+    fn notify(&self, _: &str) {}
 }
 
 impl Panel {
@@ -89,6 +90,7 @@ fn api(name: &str, mut b: Value) -> Result<Value, &'static str> {
             "flows": store::flows().map_err(disk)?,
             "runs": store::read("runs.json", json!([])).map_err(disk)?,
             "results": store::read("results.json", json!({})).map_err(disk)?,
+            "history": store::read("history.json", json!({})).map_err(disk)?,
             "running": if store::running() { store::read("status.json", json!({})).map_err(disk)? } else { Value::Null },
         }),
         "profiles" => {
@@ -119,6 +121,11 @@ fn api(name: &str, mut b: Value) -> Result<Value, &'static str> {
         }
         "prompt" => json!({"text": import::PROMPT}),
         "import" => match import::parse(b["text"].as_str().unwrap_or_default()) {
+            Ok(f) => json!({"flow": f}),
+            Err(e) => json!({"errors": e}),
+        },
+        "sets" => sets::catalog(),
+        "useset" => match sets::fill(b["id"].as_str().unwrap_or_default(), &b["values"], false) {
             Ok(f) => json!({"flow": f}),
             Err(e) => json!({"errors": e}),
         },

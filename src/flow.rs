@@ -24,13 +24,23 @@ pub enum CondKind {
     Missing,
     Text,
     NoText,
+    /// Görünen yazısı bu olan, tıklanabilir ve etkin öğe.
+    Button,
+    NoButton,
+    /// Bu adla kaydedilen metin, akışın önceki çalışmasındakinden farklı.
+    Changed,
+    /// value içindeki sayı, than'den küçük / büyük.
+    Below,
+    Above,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Cond {
     pub kind: CondKind,
-    /// Seçici ya da aranan metin.
+    /// Seçici, aranan metin, kayıt adı ya da sayı.
     pub value: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub than: String,
     #[serde(default)]
     pub item: bool,
     /// Koşulun gerçekleşmesi için tanınan süre (sn).
@@ -67,6 +77,7 @@ pub enum Step {
     Back,
     Reload,
     Approve { text: String },
+    Notify { text: String },
 
     Repeat {
         times: u32,
@@ -143,6 +154,12 @@ pub struct Flow {
     pub cooldown_min: u64,
     #[serde(default)]
     pub keep_tab: bool,
+    /// Her çalışmanın kayıtları, tarihiyle öncekilerin altına eklenir.
+    #[serde(default)]
+    pub keep_history: bool,
+    /// Başarıyla bitince bu olay adını bekleyen akışlar çalışır; boş: kapalı.
+    #[serde(default)]
+    pub then: String,
     pub steps: Vec<Step>,
 }
 

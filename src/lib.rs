@@ -9,4 +9,5 @@ pub mod mcp;
 pub mod report;
 pub mod run;
 pub mod server;
+pub mod sets;
 pub mod store;

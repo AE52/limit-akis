@@ -9,3 +9,4 @@ Claude Code limiti, saat ya da olayla, Rustca Chrome Köprüsü üzerinden, yapa
 - Kod değişince `cargo run --release -- kur` ile kurulu sürümü yenile.
 - `PROMPT.md` web yapay zekâlarına verilen biçim tanımıdır: `Step` ya da `Flow` değişince onu ve `src/import.rs`'i de güncelle (testler örnekleri denetler).
 - MCP ve raporlar (`src/mcp.rs`, `src/report.rs`) yazılan değeri, kaydedilen metni ve sayfadaki yazıyı asla döndürmez; `tests/chrome.rs` bunu denetler.
+- Hazır setler `src/sets.json` içindedir. Yeni set eklenince `tests/sets.rs`'e örneğini de ekle; test, denenmeyen seti kabul etmez.

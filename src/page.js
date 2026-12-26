@@ -19,6 +19,11 @@
       if (small.length) return small.find((e) => e.closest("a,button,input,summary,[role=button],[role=link],[role=tab],[role=menuitem]")) ?? small[0];
     }
   };
+  // Tıklanabilir ve etkin olan, görünen yazısıyla. Son sayfada soluk duran "Sonraki" sayılmaz.
+  const button = (root, t) => {
+    const e = root && byText(root, t), b = e?.closest("a,button,input,summary,[role=button],[role=link],[role=tab],[role=menuitem]") ?? (e && getComputedStyle(e).cursor === "pointer" ? e : null);
+    return !!b && !b.disabled && !b.closest("[aria-disabled=true],.disabled");
+  };
   const mark = (chain, s, t, field) => {
     document.querySelectorAll(`[${MARK}]`).forEach((e) => e.removeAttribute(MARK));
     const root = inside(chain), el = root && (t ? byText(root, t, field) : s ? all(root, s)[0] : root);
@@ -32,9 +37,33 @@
     const target = s != null || t ? { item: !!root, matches: hits.length, visible: hits.filter(seen).length } : {};
     return { ...target, page: outline(true), frames: document.querySelectorAll("iframe").length, host: location.host };
   };
+  // Tıklama hedefe ulaşmayabilir: iki satıra bölünen bağlantının ortası boşluktur, üstünü bir şey örtebilir, sekme arka plana geçebilir.
+  // Yeni sayfaya geçildiyse işaret de yoktur.
+  const WAIT = "data-limit-akis-bekler";
+  const LEAVING = "data-limit-akis-gidiyor", OLD = "data-limit-akis-eski";
+  const arm = () => {
+    const root = document.documentElement, stay = () => root.removeAttribute(LEAVING);
+    // Yavaş sitede yeni sayfa gelene kadar eskisi durur; bu işaret onunla birlikte gider.
+    globalThis.navigation?.addEventListener("navigate", (e) => { if (!e.destination.sameDocument && e.downloadRequest == null) root.setAttribute(LEAVING, ""); });
+    for (const e of ["navigatesuccess", "navigateerror"]) globalThis.navigation?.addEventListener(e, stay);
+    stay(); // Geri dönülen sayfa bellekten, önceki gidişin işaretiyle gelir.
+    root.setAttribute(WAIT, "");
+    const got = (e) => {
+      const m = document.querySelector(`[${MARK}]`), t = e.composedPath()[0];
+      if (!m || !t.closest || m.contains(e.target) || t.closest("a,button,label,summary,[role=button],[role=link],[role=tab],[role=menuitem]")?.contains(m)) root.removeAttribute(WAIT);
+    };
+    for (const e of ["pointerdown", "mousedown", "click"]) addEventListener(e, got, true);
+    return true;
+  };
+  const leaving = () => document.documentElement.hasAttribute(LEAVING);
+  // Geri ve yenile: bu belge gitti mi? Tek sayfalık sitede yalnız adres değişir.
+  const stamp = () => { document.documentElement.setAttribute(OLD, location.href); return true; };
+  const fresh = (reload) => { const was = document.documentElement.getAttribute(OLD); return was === null || (!reload && was !== location.href); };
+  const missed = () => document.documentElement.hasAttribute(WAIT) && !!document.querySelector(`[${MARK}]:not(:disabled)`);
   const focus = () => { const e = document.querySelector(`[${MARK}]`); e?.focus(); return !!e; };
   const cond = (chain, kind, v) => {
     if (kind === "exists" || kind === "missing") return (count(chain, v) > 0) === (kind === "exists");
+    if (kind === "button" || kind === "noButton") return button(inside(chain), v) === (kind === "button");
     const root = chain.length ? inside(chain) : document.body;
     return low(root ? root.innerText : "").includes(low(v)) === (kind === "text");
   };
@@ -68,7 +97,7 @@
     const hit = document.elementFromPoint(x, y);
     if (!hit || hit.tagName === "IFRAME" || hit.shadowRoot) return { x, y, label: "koordinat", lists: [] };
     const el = hit.closest("a,button,input,textarea,select,label,[role=button],[role=link],[role=tab],[role=menuitem],[contenteditable=true]") ?? hit;
-    const out = { x, y, label: label(el), selector: unique(el), lists: [] };
+    const out = { x, y, label: label(el), text: (el.matches(FIELDS) ? names(el)[0] ?? "" : label(el)), selector: unique(el), lists: [] };
     // Etkin döngünün öğelerinden birinin içindeyse seçiciyi o öğeye göre ver.
     const items = chain.reduce((roots, s) => roots.flatMap((r) => all(r, s)), [document]);
     const item = chain.length && items.find((i) => i.contains(el));
@@ -123,5 +152,5 @@
     out.push(...all(document, ACT + ",h1,h2").filter((e) => !lists.some((l) => l.parent.contains(e))).slice(0, safe ? 40 : 80).map((e) => line(e, safe ? code(e) : unique(e))));
     return out.join("\n");
   };
-  return { count, outline, diag, mark, focus, cond, pick };
+  return { count, outline, diag, mark, arm, missed, leaving, stamp, fresh, focus, cond, pick };
 })()

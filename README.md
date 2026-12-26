@@ -27,6 +27,26 @@ cargo run --release -- kur
 | `limit-akis dur` | Çalışan akışı durdurur |
 | `limit-akis kur` / `kaldir` | Hook'u ekler / kaldırır |
 
+## Hazır setler
+
+![Hazır setler](docs/setler.png)
+
+Panelde **Hazır setler**'e bas, birini seç, **Sayfayı aç** deyip satırları ve düğmeleri ekran görüntüsünde tıklayarak göster, **Akışlarıma ekle**. 48 akış var:
+
+| Set | Akışlar |
+| :- | :- |
+| **Hemen dene** (7) | Kitap fiyatları, sayfa sayfa · Kitapların içine gir · Kaydırdıkça uzayan liste · Geç gelen sayfayı bekle · Listeden arama yap · Form doldur, sonucu denetle · Fiyat koşulu |
+| **Veri topla** (10) | Tek sayfadaki liste · Sayfa sayfa liste · Her satırın ayrıntısı · Bütün sayfaların ayrıntıları · Kaydırdıkça uzayan liste · "Daha fazla" düğmeli liste · Adres listesini gez · Numaralı sayfalar · Arama sonuçları · Günlük kayıt defteri |
+| **Form ve kayıt** (5) | Tek form · Listeden form doldur · Her satırda sorarak form · Kayıtları bul ve değiştir · Kayıt var mı denetle |
+| **Toplu işlem** (6) | İşlenince kaybolanlar · Her satırdaki düğme · Yalnız koşula uyanlar · Bütün sayfalardaki düğmeler · Seç ve uygula · Adres listesinde düğme |
+| **İzle ve haber ver** (10) | Yazı çıkınca · Yazı kaybolunca · Düğme açılınca · Değer değişince · Fiyat düşünce · Sayı aşınca · Çok ürünlü fiyat takibi · Yeni kayıt gelince · Site ayakta mı · Bitene kadar bekle |
+| **Yapay zekâ ve limit** (5) | Limit dolunca mesaj yaz · Limit dolunca düğmeye bas · Limit dolunca durum yaz · Soru sırası · Uzun cevap bitince haber ver |
+| **Günlük işler** (5) | Günlük tıklama · Rapor indir · Günün özetini bildir · Kişilere tek tek mesaj · Bitince sonraki akışı başlat |
+
+"Hemen dene" setindekiler alıştırma için açılmış gerçek sitelerde çalışır ve hiçbir şey sormaz. "İzle" setindekiler yalnız okur; bu yüzden her bakışta onay istemeden çalışır ve yalnız haber varsa bildirim gösterir.
+
+Setler [src/sets.json](src/sets.json) içindedir; `<<ad>>` yerine doldurulan alan gelir.
+
 ## Akış tanımlama
 
 ![Kayıt](docs/kayit.png)
@@ -43,6 +63,10 @@ cargo run --release -- kur
 | Claude Code limiti dolunca | `StopFailure` hook'u ile |
 | Her N dakikada bir / her gün saatinde | Böyle bir akış varken dakikada bir bakan LaunchAgent (`dev.limit-akis.saat`) kurulur, kalmayınca silinir. Mac o saatte uykudaysa uyanınca çalışır |
 | Olay adı | Herhangi bir betik, Kısayol ya da araç `~/.limit-akis/bin/limit-akis olay AD` der |
+
+**Bitince başlat**: akış başarıyla bitince, "Olay adı" kutusunda bu ad olan akışları başlatır. Birbirini başlatan akışlarda her biri zincirde bir kez çalışır.
+
+**Kayıtları biriktir**: her çalışmanın sonuçları tarihiyle öncekilerin altına eklenir (en çok 5.000 satır).
 
 ### Yapay zekâya yazdırma
 
@@ -65,7 +89,7 @@ Paneldeki **Yapay zekâya yazdır** bölümünde işi anlat, promptu kopyala, Ch
 
 Sunucu yalnız bu Mac'teki programlarla çalışır; tarayıcıdaki sohbetler bağlanamaz, onlar için promptu ve **Kurguyu ve raporu yapay zekâ için kopyala** düğmesini kullan.
 
-Araçlar: `format_guide`, `list_flows`, `get_flow`, `save_flow`, `run_flow`, `run_report`, `stop`. Akış silme yalnız paneldedir.
+Araçlar: `list_sets`, `use_set`, `format_guide`, `list_flows`, `get_flow`, `save_flow`, `run_flow`, `run_report`, `stop`. Akış silme yalnız paneldedir.
 
 | Yapay zekâ görür | Görmez |
 | :- | :- |
@@ -74,7 +98,7 @@ Araçlar: `format_guide`, `list_flows`, `get_flow`, `save_flow`, `run_flow`, `ru
 | Hata anındaki sayfanın iskeleti: etiketler, seçiciler, site adı | O sayfadaki hiçbir yazı, ekran görüntüsü |
 | Döngülerin tur sayıları, adım süreleri, bulgular | Chrome profilin |
 
-Kurgu uyarıları çalıştırmadan verilir: eksik "geri dön", koşulu hiç değişmeyen döngü, son sayfayı yeniden işleyen sayfalama, onaysız ya da iki kez yapılabilecek gönderme, kayan sütunlar, kırılgan seçiciler. Yapay zekânın değiştirdiği akış, sen panelde kapatana kadar her çalışmadan önce Mac'te sana sorar.
+Kurgu uyarıları çalıştırmadan verilir: eksik "geri dön", koşulu hiç değişmeyen döngü, son sayfayı yeniden işleyen sayfalama, onaysız ya da iki kez yapılabilecek gönderme, kırılgan seçiciler. Yapay zekânın değiştirdiği akış, sen panelde kapatana kadar her çalışmadan önce Mac'te sana sorar.
 
 ### Döngüler
 
@@ -88,7 +112,9 @@ Hepsi iç içe kullanılabilir.
 | Koşul sürdükçe | "Sonraki düğmesi varken", "Yükleniyor yazısı görünürken" |
 | Başarana kadar yeniden dene | Bazen geç gelen ya da hata veren adımlar |
 
-Yanında **koşul** (… ise / değilse), **döngüden çık** ve **sonraki tura geç** adımları vardır. "Hatalı turu atla" açıksa bir turdaki hata akışı durdurmaz.
+Yanında **koşul** (… ise / değilse), **döngüden çık** ve **sonraki tura geç** adımları vardır. "Hatalı turu atla" açıksa bir turdaki hata akışı durdurmaz; o turun alınamayan hücreleri boş kalır.
+
+Koşullar: öğe var/yok, metin görünüyor/görünmüyor, yazılı düğme basılabilir/basılamaz, kaydedilen değer geçen çalışmadan farklı, sayı bir sınırın altında/üstünde. **Bildirim göster** adımı akışı durdurmadan haber verir.
 
 İşlendikçe listeden kaybolan öğelerde (ör. "arşivle") "her öğe için" yerine "bu öğe varken döngü" kullan.
 
@@ -100,6 +126,7 @@ Hata yeri `1[2].3` gibi yazılır: 1. adımdaki döngünün 2. turunda 3. adım.
 
 ## Gizlilik ve güvenlik
 
+- Akışı silmek, siteden kaydedilenleri ve geçmişini de siler.
 - Akışlar ve kaydedilen metinler `~/.limit-akis/data` içindedir (yalnız senin kullanıcın okuyabilir, **şifreli değildir**). Akışa şifre yazma; siteye Chrome'da önceden giriş yap.
 - Ekran görüntüleri diske yazılmaz. Çalışma kaydında adım yolları, hata kodları, sayılar ve hata anındaki sayfanın metinsiz iskeleti bulunur.
 - Panel yalnız `127.0.0.1`'i dinler ve her açılışta yeni bir anahtar ister.
@@ -109,12 +136,14 @@ Hata yeri `1[2].3` gibi yazılır: 1. adımdaki döngünün 2. turunda 3. adım.
 
 - Mac ve Chrome açık, eklenti etkin olmalı. CAPTCHA ve 2FA geçilmez.
 - iframe ve shadow DOM içindeki öğeler koordinatla tıklanır; pencere boyutu değişirse kayabilir.
+- Chrome bir siteyi otomatik çeviriyorsa düğmelerin yazısı da değişir. O sitede çeviriyi kapat ya da yazı yerine seçici kullan.
 - Yeni sekmede açılan sayfalara geçilmez; "Adrese git" kullan.
 - Aynı anda tek akış çalışır.
 
 ## Geliştirme
 
 ```sh
-cargo test                                             # döngüler, sahte tarayıcıyla
+cargo test                                             # döngüler ve setler, sahte tarayıcıyla
+cargo test --test sets -- --ignored --nocapture        # her hazır akış gerçek Chrome'da
 SHOTS=docs cargo test --test chrome -- --ignored       # gerçek Chrome'da, sahte siteyle
 ```

@@ -23,6 +23,11 @@ fn condition(c: &Value) -> String {
         "exists" => format!("{at}`{v}` varsa"),
         "missing" => format!("{at}`{v}` yoksa"),
         "text" => format!("{at}\"{v}\" görünüyorsa"),
+        "button" => format!("{at}\"{v}\" yazan etkin düğme varsa"),
+        "noButton" => format!("{at}\"{v}\" yazan etkin düğme yoksa"),
+        "changed" => format!("\"{v}\" önceki çalışmadakinden farklıysa"),
+        "below" => format!("{v} < {}", c["than"].as_str().unwrap_or_default()),
+        "above" => format!("{v} > {}", c["than"].as_str().unwrap_or_default()),
         _ => format!("{at}\"{v}\" görünmüyorsa"),
     }
 }
@@ -44,6 +49,7 @@ pub fn outline(steps: &Value) -> String {
             "back" => "önceki sayfaya dön".into(),
             "reload" => "sayfayı yenile".into(),
             "approve" => format!("kullanıcıya sor: {}", t("text")),
+            "notify" => format!("bildirim göster: {}", t("text")),
             "repeat" => format!("DÖNGÜ {} kez:", s["times"]),
             "forEach" => format!("DÖNGÜ her {} için (en çok {}):", target(s), s["max"]),
             "forList" => format!("DÖNGÜ listedeki her satır için ({}):", t("items")),
@@ -75,7 +81,7 @@ fn go<'a>(steps: &'a Value, prefix: &str, depth: usize, f: &mut impl FnMut(&'a V
     }
 }
 
-fn has(steps: &Value, kinds: &[&str]) -> bool {
+pub fn has(steps: &Value, kinds: &[&str]) -> bool {
     let mut found = false;
     walk(steps, "", &mut |s, _, _| found |= kinds.contains(&kind(s)));
     found
@@ -90,11 +96,11 @@ fn risky(s: &Value) -> bool {
 /// Kurgu uyarıları; akışın kaydedilmesini engellemez.
 pub fn warnings(steps: &Value) -> Vec<Value> {
     let mut out = vec![];
-    check(steps, "", false, &mut out);
+    check(steps, "", false, false, &mut out);
     out
 }
 
-fn check(steps: &Value, prefix: &str, retrying: bool, out: &mut Vec<Value>) {
+fn check(steps: &Value, prefix: &str, retrying: bool, mut asked: bool, out: &mut Vec<Value>) {
     let all = list(steps);
     for (i, s) in all.iter().enumerate() {
         let path = format!("{prefix}{}", i + 1);
@@ -110,7 +116,9 @@ fn check(steps: &Value, prefix: &str, retrying: bool, out: &mut Vec<Value>) {
         if targeted && before == Some("sleep") {
             warn("Öncesindeki sleep gereksiz olabilir: hedef zaten 20 sn'ye kadar beklenir. Belirli bir şey bekleniyorsa waitText kullan.");
         }
-        if risky(s) && before != Some("approve") {
+        // Döngüden önce bir kez sorulmuşsa yeter.
+        asked |= k == "approve";
+        if risky(s) && !asked {
             warn("Geri alınamayan bir işleme benziyor ama öncesinde approve yok.");
         }
         if risky(s) && retrying {
@@ -125,18 +133,11 @@ fn check(steps: &Value, prefix: &str, retrying: bool, out: &mut Vec<Value>) {
         if k == "while" && !has(inner, &["click", "type", "key", "goto", "reload", "scroll", "back", "sleep", "break", "waitText"]) {
             warn("Döngünün içi koşulu değiştirmiyor: en çok sınırına kadar döner.");
         }
-        if is_loop(k) && k != "retry" && s["skipErrors"] == true {
-            let mut names = vec![];
-            walk(inner, "", &mut |s, _, _| if kind(s) == "save" && !names.contains(&&s["name"]) { names.push(&s["name"]) });
-            if names.len() > 1 {
-                warn("Hatalı tur atlanırken birden çok sütun kaydediliyor: yarıda kalan turda sütunların satırları birbirinden kayar. Kaydetmeleri turun sonunda art arda topla.");
-            }
-        }
         if k == "repeat" && let Some(last) = list(inner).last() && kind(last) == "if" && has(&last["steps"], &["click"]) && !has(&last["otherwise"], &["break"]) {
             warn("Sayfalama: \"sonraki\" yoksa döngü sürer ve son sayfa yeniden işlenir. if'in otherwise kısmına break koy.");
         }
-        check(inner, &format!("{path}."), retrying || k == "retry", out);
-        check(&s["otherwise"], &format!("{path}.değilse."), retrying, out);
+        check(inner, &format!("{path}."), retrying || k == "retry", asked, out);
+        check(&s["otherwise"], &format!("{path}.değilse."), retrying, asked, out);
     }
 }
 

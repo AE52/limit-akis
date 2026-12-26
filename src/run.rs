@@ -1,17 +1,18 @@
 use std::cell::Cell;
+use std::collections::VecDeque;
 use std::error::Error;
 use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::bridge::Bridge;
 use crate::edit;
-use crate::engine::{Host, Outcome, run_flow};
+use crate::engine::{Host, Outcome, run_flow, unfilled};
 use crate::flow::Flow;
-use crate::store;
+use crate::{lint, store};
 
 fn osa(script: &str, arg: &str) -> String {
     let out = Command::new("/usr/bin/osascript").args(["-e", script, arg]).stderr(Stdio::null()).output();
@@ -46,6 +47,9 @@ impl Host for Live<'_> {
     fn approve(&self, text: &str) -> bool {
         approve(text)
     }
+    fn notify(&self, text: &str) {
+        notify(text);
+    }
 }
 
 /// Oturumdan ve terminalden kopuk bir süreçte çalıştırır: onlar kapansa da akış sürer.
@@ -71,6 +75,8 @@ pub enum Why<'a> {
     Agent(&'a str),
     Limit,
     Event(&'a str),
+    /// Biten akışın başlattığı olay.
+    Then(&'a str),
     Clock,
 }
 
@@ -82,6 +88,7 @@ impl Why<'_> {
             Why::Manual(id) | Why::Agent(id) => *id == f.id,
             Why::Limit => f.enabled && rested(last("triggered.json")?),
             Why::Event(name) => !name.is_empty() && *name == f.event && rested(last("triggered.json")?),
+            Why::Then(name) => !name.is_empty() && *name == f.event,
             Why::Clock => f.scheduled() && clock_due(f, last("clock.json")?, store::now()),
         })
     }
@@ -91,6 +98,7 @@ impl Why<'_> {
         let (file, why) = match self {
             Why::Agent(_) => return Ok(ask("Bir yapay zekâ bu akışı çalıştırmak istiyor.")),
             Why::Manual(_) => return Ok(true),
+            Why::Then(_) => return Ok(ask("Önceki akış bitti.")),
             Why::Limit => ("triggered.json", "Claude Code limiti doldu."),
             Why::Event(_) => ("triggered.json", "Beklenen olay geldi."),
             Why::Clock => ("clock.json", "Akışın zamanı geldi."),
@@ -132,28 +140,92 @@ pub fn execute(why: Why) -> Result<(), Box<dyn Error>> {
     store::clear_stop();
     // Uzun döngülerde Mac boşta uykuya geçmesin; bu süreç bitince caffeinate de biter.
     let _ = Command::new("/usr/bin/caffeinate").args(["-i", "-w", &std::process::id().to_string()]).stdout(Stdio::null()).spawn();
+    let (mut ran, mut events) = (vec![], VecDeque::new());
+    batch(&why, &mut ran, &mut events)?;
+    while let Some(name) = events.pop_front() {
+        batch(&Why::Then(&name), &mut ran, &mut events)?;
+    }
+    Ok(())
+}
+
+/// Birbirini başlatan akışlar sonsuza dek dönmesin: zincirde her akış bir kez çalışır.
+fn batch(why: &Why, ran: &mut Vec<String>, events: &mut VecDeque<String>) -> Result<(), Box<dyn Error>> {
     for f in store::flows()? {
         if store::stop_asked() {
             break;
         }
-        if !why.wants(&f)? {
+        if ran.contains(&f.id) || !why.wants(&f)? {
             continue;
         }
+        ran.push(f.id.clone());
         store::write("status.json", &json!({"flow": f.id, "step": "onay", "actions": 0}))?;
-        if !why.accepted(&f)? {
+        // Zaten çalışamayacak akış için kullanıcıya sorulmaz.
+        if !unfilled(&f) && !why.accepted(&f)? {
             if let Why::Agent(_) = why {
                 record(&f, &Outcome { step: "0".into(), code: "declined", ..Outcome::default() })?;
             }
             continue;
         }
-        let o = run_flow(&Bridge { profile: f.profile.clone() }, &Live { flow: &f.id, wrote: Cell::new(None) }, &f);
+        let previous = store::read("memory.json", json!({}))?[&f.id].take();
+        // Saatli akış her hatada bir sekme biriktirmesin.
+        let o = run_flow(&Bridge { profile: f.profile.clone() }, &Live { flow: &f.id, wrote: Cell::new(None) }, &f, previous, !matches!(why, Why::Clock));
+        keep(&f, &o)?;
         if !o.out.is_empty() {
             store::update("results.json", json!({}), |v| Ok(v[&f.id] = o.out.clone().into()))?;
         }
         record(&f, &o)?;
+        if o.ok && !f.then.is_empty() {
+            events.push_back(f.then.clone());
+        }
+        // Kendi bildirimini gönderen akış, haber yokken "tamamlandı" demesin.
+        if o.ok && lint::has(&serde_json::to_value(&f.steps)?, &["notify"]) {
+            continue;
+        }
         notify(&if o.ok { format!("{}: tamamlandı", f.name) } else { format!("{}: {}. adımda durdu ({})", f.name, o.step, o.code) });
     }
     Ok(())
+}
+
+const HISTORY_ROWS: usize = 5_000;
+
+fn keep(f: &Flow, o: &Outcome) -> io::Result<()> {
+    if serde_json::to_string(&f.steps)?.contains("\"kind\":\"changed\"") && !o.memory.is_empty() {
+        store::update("memory.json", json!({}), |v| {
+            for (k, x) in &o.memory {
+                v[&f.id][k] = x.clone();
+            }
+            Ok(())
+        })?;
+    }
+    if f.keep_history && !o.out.is_empty() {
+        store::update("history.json", json!({}), |v| Ok(append(&mut v[&f.id], &o.out, store::now())))?;
+    }
+    Ok(())
+}
+
+/// Satır sayısı ya da sütunlar değişse de eski ve yeni satırlar hizalı kalır.
+pub fn append(old: &mut Value, new: &Map<String, Value>, at: u64) {
+    if !old.is_object() {
+        *old = json!({"zaman": []});
+    }
+    let Some(all) = old.as_object_mut() else { return };
+    let len = |v: &Value| v.as_array().map_or(0, Vec::len);
+    let (had, more) = (len(&all["zaman"]), new.values().map(len).max().unwrap_or(0));
+    for name in new.keys() {
+        // Zaman sütunu bizim; aynı adlı kayıt ayrı durur.
+        all.entry(if name == "zaman" { "zaman (site)" } else { name }).or_insert_with(|| json!([]));
+    }
+    for (name, col) in all.iter_mut() {
+        let Some(col) = col.as_array_mut() else { continue };
+        col.resize(had, "".into());
+        if name == "zaman" {
+            col.resize(had + more, at.into());
+        } else {
+            col.extend(new.get(if name == "zaman (site)" { "zaman" } else { name }).and_then(Value::as_array).into_iter().flatten().cloned());
+            col.resize(had + more, "".into());
+        }
+        col.drain(..col.len().saturating_sub(HISTORY_ROWS));
+    }
 }
 
 /// Kayda adım değeri ya da sayfa metni yazılmaz.

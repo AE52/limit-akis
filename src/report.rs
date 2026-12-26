@@ -17,6 +17,7 @@ pub fn explain(code: &str) -> &'static str {
         "cancelled" => "Kullanıcı durdurdu. Akışta hata yok.",
         "declined" => "Kullanıcı onay vermedi ya da 10 dakika yanıtlamadı. Akışta hata yok; kendiliğinden yeniden deneme.",
         "step_limit" => "100.000 işlem sınırı aşıldı: bir döngü bitmiyor. max değerini ve bitiş koşulunu kontrol et.",
+        "not_a_number" => "below/above koşulunun value ya da than metninde sayı yok: save yanlış öğeyi almış ya da öğe boş olabilir.",
         "no_item" => "item:true bir forEach döngüsünün dışında kullanılmış.",
         "unknown_var" => "{{…}} içindeki ad o noktada tanımlı değil: save adımı daha önce çalışmamış ya da adı farklı.",
         "needs_value" => "Akışta DOLDUR: ya da [[gizli:N]] kalmış. Kullanıcı bu değerleri panelde doldurmalı; değeri sen isteme.",

@@ -4,12 +4,12 @@ use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
 use limit_akis::bridge::{Browser, code_of};
-use limit_akis::engine::{End, Engine, Host, Outcome};
+use limit_akis::engine::{End, Engine, Host, Outcome, number};
 use limit_akis::flow::{Flow, Step};
 use limit_akis::import::{PROMPT, parse};
-use limit_akis::run::{clock_due, is_usage_limit, today_at};
+use limit_akis::run::{append, clock_due, is_usage_limit, today_at};
 use limit_akis::{engine::run_flow, install::with_hook};
-use limit_akis::{edit, lint, mcp};
+use limit_akis::{edit, lint, mcp, sets};
 use serde_json::{Value, json};
 
 /// "li": `items` tane öğe; "#next": `pages` kez var; "bad" seçicisi hiç yok.
@@ -18,6 +18,8 @@ struct Fake {
     items: usize,
     pages: Cell<usize>,
     fail_clicks: Cell<usize>,
+    lost: Cell<bool>,
+    js_clicks: Cell<usize>,
     typed: RefCell<Vec<String>>,
     urls: RefCell<Vec<String>>,
     marks: RefCell<Vec<String>>,
@@ -38,12 +40,16 @@ impl Browser for Fake {
                         self.marks.borrow_mut().push(args.to_string());
                         some(json!(args[1] != "bad"))
                     }
+                    "arm" | "stamp" | "fresh" => some(json!(true)),
+                    "leaving" => some(json!(false)),
+                    "missed" => some(json!(self.lost.get())),
                     "diag" => some(json!({"matches": 0})),
                     "cond" => some(json!(self.pages.get() > 0)),
                     _ => unreachable!(),
                 }
             }
             "click" => {
+                if p["js"] == true { self.js_clicks.set(self.js_clicks.get() + 1); }
                 self.pages.set(self.pages.get().saturating_sub(1));
                 if self.fail_clicks.get() > 0 {
                     self.fail_clicks.set(self.fail_clicks.get() - 1);
@@ -64,6 +70,7 @@ impl Host for Quiet {
     fn stopped(&self) -> bool { self.0 }
     fn progress(&self, _: &str, _: u64) {}
     fn approve(&self, _: &str) -> bool { false }
+    fn notify(&self, _: &str) {}
 }
 
 fn go(f: &Fake, steps: Value) -> (Result<(), End>, Outcome) {
@@ -193,7 +200,7 @@ fn prompt_documents_every_step_and_its_example_is_valid() {
     assert_eq!((f.daily_time(), f.confirm, f.enabled), (Some((9, 0)), true, false));
     let e = serde_json::from_value::<Step>(json!({"type": "?"})).unwrap_err().to_string();
     let kinds: Vec<_> = e.split('`').skip(3).step_by(2).collect();
-    assert_eq!(kinds.len(), 19, "{e}");
+    assert_eq!(kinds.len(), 20, "{e}");
     for k in kinds {
         assert!(PROMPT.contains(&format!("\"type\":\"{k}\"")), "promptta yok: {k}");
     }
@@ -222,7 +229,7 @@ fn import_explains_every_mistake_with_its_place() {
 fn unfilled_values_never_reach_the_page() {
     let f = parse(&json!({"name": "a", "url": "https://a", "steps": [{"type": "type", "text": "Ad", "value": "DOLDUR: adın"}]}).to_string()).unwrap();
     let fake = Fake::default();
-    let o = run_flow(&fake, &Quiet(false), &f);
+    let o = run_flow(&fake, &Quiet(false), &f, Value::Null, true);
     assert_eq!((o.code, fake.typed.borrow().len()), ("needs_value", 0));
 }
 
@@ -269,7 +276,7 @@ fn recovered_errors_are_kept_for_the_report() {
 fn mcp_speaks_the_protocol() {
     let ask = |m: &str, p: Value| mcp::answer(&json!({"jsonrpc": "2.0", "id": 1, "method": m, "params": p}));
     assert_eq!(ask("initialize", json!({"protocolVersion": "2025-03-26"})).unwrap()["result"]["protocolVersion"], "2025-03-26");
-    assert_eq!(ask("tools/list", json!({})).unwrap()["result"]["tools"].as_array().unwrap().len(), 7);
+    assert_eq!(ask("tools/list", json!({})).unwrap()["result"]["tools"].as_array().unwrap().len(), 9);
     assert_eq!(ask("yok", json!({})).unwrap()["error"]["code"], -32601);
     assert!(mcp::answer(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).is_none());
 }
@@ -296,4 +303,131 @@ fn stats_expose_silent_loop_failures() {
     assert!(said(&s, json!([])).contains("sınırında"));
     assert!(said(&run(0), json!([])).contains("hiç tur dönmedi"));
     assert!(said(&s, json!([{"name": "a", "rows": 3, "empty": 0}, {"name": "b", "rows": 2, "empty": 1}])).contains("kaymış"));
+}
+
+/// Alan türüne uygun örnek değerler.
+fn samples(set: &Value) -> Value {
+    set["fields"].as_array().unwrap().iter().map(|f| {
+        let v = match f["kind"].as_str().unwrap() {
+            "url" => "https://ornek.com/a", "list" => "tr", "item" => "td", "css" => "#a", "text" => "Yazı", "number" => "7", "time" => "08:30",
+            "value" => "SIR", "area" => "https://a.com;1\nhttps://b.com;2", k => panic!("bilinmeyen alan türü {k}"),
+        };
+        (f["key"].as_str().unwrap().to_string(), json!(v))
+    }).collect::<serde_json::Map<_, _>>().into()
+}
+
+fn all_sets() -> Vec<Value> {
+    sets::catalog().as_array().unwrap().iter().flat_map(|s| s["items"].as_array().unwrap().clone()).collect()
+}
+
+#[test]
+fn every_set_is_valid_filled_and_without_warnings() {
+    let all = all_sets();
+    let ids: std::collections::BTreeSet<_> = all.iter().map(|s| s["id"].as_str().unwrap()).collect();
+    assert!(all.len() >= 40 && ids.len() == all.len());
+    for s in &all {
+        let id = s["id"].as_str().unwrap();
+        let f = sets::fill(id, &samples(s), false).unwrap_or_else(|e| panic!("{id}: {e:?}"));
+        let v = serde_json::to_value(&f).unwrap();
+        assert!(!v.to_string().contains("<<") && !v.to_string().contains("DOLDUR"), "{id}: {v}");
+        let real: Vec<_> = lint::warnings(&v["steps"]).into_iter().filter(|w| !w["warning"].as_str().unwrap().ends_with("sayfayı değiştirmiyorsa sorun yok.")).collect();
+        assert!(real.is_empty(), "{id}: {real:?}");
+        assert!(f.daily_at.is_empty() || f.daily_time().is_some(), "{id}");
+        // Kullanılmayan alan kullanıcıya boşuna sorulur.
+        for field in s["fields"].as_array().unwrap() {
+            let mut other = samples(s);
+            let key = field["key"].as_str().unwrap();
+            other[key] = match field["kind"].as_str().unwrap() { "number" => json!("8"), "time" => json!("10:10"), "url" => json!("https://baska.com"), _ => json!("baska") };
+            assert_ne!(serde_json::to_value(sets::fill(id, &other, false).unwrap()).unwrap(), v, "{id}: {key} kullanılmıyor");
+        }
+        // Zorunlu olmayanlar boşken de geçerli; sormadan çalışan akış yalnız okur.
+        let few: serde_json::Map<_, _> = samples(s).as_object().unwrap().iter().filter(|(k, _)| s["fields"].as_array().unwrap().iter().any(|f| f["key"] == k.as_str() && f["optional"] != true)).map(|(k, v)| (k.clone(), v.clone())).collect();
+        let f = sets::fill(id, &few.into(), false).unwrap_or_else(|e| panic!("{id}: {e:?}"));
+        assert!(f.confirm || !lint::has(&serde_json::to_value(&f.steps).unwrap(), &["click", "type", "key"]), "{id} sormadan işlem yapıyor");
+    }
+}
+
+#[test]
+fn set_fields_are_checked_and_private_ones_can_wait() {
+    let e = sets::fill("form-tek", &json!({"url": "ornek.com", "yok": "1"}), false).unwrap_err().join("\n");
+    for part in ["yok:", "url:", "http", "f1:", "v1:"] { assert!(e.contains(part), "{e}"); }
+    let f = sets::fill("form-tek", &json!({"url": "https://a", "f1": "Ad"}), true).unwrap();
+    assert!(serde_json::to_string(&f.steps).unwrap().contains("DOLDUR: 1. değer"));
+    // Konan değer kendi başına bir alan sanılmaz.
+    let f = sets::fill("form-tek", &json!({"url": "https://a", "f1": "Ad", "v1": "<<f1>>\"}"}), false).unwrap();
+    assert_eq!(serde_json::to_value(&f.steps).unwrap()[0]["value"], "<<f1>>\"}");
+    assert!(sets::fill("izle-cikinca", &json!({"url": "https://a", "yazi": "x", "dk": "0"}), false).is_err());
+}
+
+#[test]
+fn numbers_are_read_the_way_people_write_them() {
+    for (t, n) in [("1.234,50 TL", 1234.5), ("£51.77", 51.77), ("1,234.5", 1234.5), ("1 299 ₺", 1299.0), ("₺1.299", 1299.0), ("0.125", 0.125), ("1.234.567", 1234567.0), ("Fiyat: 12,5.", 12.5), ("-3 derece", -3.0), ("2024-05", 2024.0), ("7", 7.0)] {
+        assert_eq!(number(t), Some(n), "{t}");
+    }
+    assert_eq!(number("yok"), None);
+}
+
+struct Said(RefCell<Vec<String>>);
+impl Host for Said {
+    fn stopped(&self) -> bool { false }
+    fn progress(&self, _: &str, _: u64) {}
+    fn approve(&self, _: &str) -> bool { true }
+    fn notify(&self, t: &str) { self.0.borrow_mut().push(t.into()) }
+}
+
+#[test]
+fn changed_compares_the_same_row_with_the_previous_run() {
+    let f: Flow = serde_json::from_value(json!({"id": "a", "name": "a", "url": "u", "steps": [{"type": "forList", "items": "a\nb", "steps": [
+        {"type": "save", "selector": "p", "name": "f"}, {"type": "if", "cond": {"kind": "changed", "value": "f"}, "steps": [{"type": "notify", "text": "{{oge}}:{{f}}"}]}]}]})).unwrap();
+    let h = Said(RefCell::default());
+    let run = |prev| run_flow(&Fake::default(), &h, &f, prev, true);
+    let o = run(Value::Null);
+    assert!(o.ok && h.0.borrow().is_empty(), "ilk çalışmada değişiklik yok");
+    run(o.memory.clone().into());
+    assert!(h.0.borrow().is_empty());
+    let mut prev = o.memory;
+    prev["f|b|"] = json!("eski");
+    run(prev.into());
+    assert_eq!(*h.0.borrow(), ["b:metin2"]);
+}
+
+#[test]
+fn below_and_above_compare_and_reject_text() {
+    let run = |v: &str| { let f = Fake::default(); let (r, _) = go(&f, json!([{"type": "if", "cond": {"kind": "below", "value": v, "than": "1.000"}, "steps": [typ("az")], "otherwise": [typ("çok")]}])); (r, f.typed.take()) };
+    assert_eq!(run("999,9 TL"), (Ok(()), vec!["az".to_string()]));
+    assert_eq!(run("1.000 TL"), (Ok(()), vec!["çok".to_string()]));
+    assert_eq!(run("yok").0, Err(End::Fail("not_a_number")));
+}
+
+#[test]
+fn history_rows_stay_aligned() {
+    let mut h = Value::Null;
+    let add = |h: &mut Value, v: Value, at| append(h, v.as_object().unwrap(), at);
+    add(&mut h, json!({"a": ["1", "2"], "b": ["x"]}), 10);
+    add(&mut h, json!({"a": ["3"], "zaman": ["site"]}), 20);
+    assert_eq!(h, json!({"zaman": [10, 10, 20], "a": ["1", "2", "3"], "b": ["x", "", ""], "zaman (site)": ["", "", "site"]}));
+}
+
+#[test]
+fn new_conditions_are_checked_on_import() {
+    let flow = |cond: Value| parse(&json!({"name": "a", "url": "https://a", "steps": [{"type": "save", "selector": "p", "name": "f"}, {"type": "if", "cond": cond, "steps": [{"type": "back"}]}]}).to_string());
+    assert!(flow(json!({"kind": "changed", "value": "f"})).is_ok() && flow(json!({"kind": "changed", "value": "g"})).is_err());
+    assert!(flow(json!({"kind": "below", "value": "{{f}}", "than": "5"})).is_ok() && flow(json!({"kind": "below", "value": "{{f}}"})).is_err());
+}
+
+#[test]
+fn skipped_turns_leave_blank_cells_instead_of_shifting_rows() {
+    let save = |s: &str, n: &str| json!({"type": "save", "selector": s, "name": n});
+    let f = Fake { fail_clicks: Cell::new(1), ..Fake::default() };
+    let (r, o) = go(&f, json!([{"type": "repeat", "times": 2, "skipErrors": true, "steps": [save("p", "a"), {"type": "click", "selector": "#x"}, save("p", "b")]}]));
+    assert_eq!((r, &o.out["a"], &o.out["b"]), (Ok(()), &json!(["metin1", "metin3"]), &json!(["", "metin5"])));
+}
+
+#[test]
+fn a_click_the_page_never_received_is_repeated_once() {
+    let step = json!([{"type": "click", "selector": "#a"}]);
+    for (lost, again) in [(false, 0), (true, 1)] {
+        let f = Fake { lost: Cell::new(lost), ..Fake::default() };
+        assert_eq!((go(&f, step.clone()).0, f.js_clicks.get()), (Ok(()), again));
+    }
 }

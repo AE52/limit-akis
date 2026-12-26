@@ -9,9 +9,9 @@ use serde_json::{Value, json};
 
 use crate::edit::{self, Fault};
 use crate::flow::Flow;
-use crate::{import, lint, report, run, store};
+use crate::{import, lint, report, run, sets, store};
 
-const INSTRUCTIONS: &str = "Limit Akış, kullanıcının kendi Chrome'unda tanımlı adımları ve döngüleri çalıştırır. Akış yazmadan önce format_guide'ı oku. Düzen: save_flow → run_flow → hata varsa run_report'taki yola, koda ve seen bilgisine göre get_flow ile alıp düzelt, save_flow (id ile), yeniden dene. Önce goal ve outline'dan akışın ne yapmaya çalıştığını anla. Başarılı görünen çalışmada da findings, warnings, tur sayıları ve savedColumns'a bak: 0 tur, sınıra takılan döngü ve farklı satır sayıları sessiz hatadır. Tek seferde bir nedeni düzelt ve kullanıcıya neyi neden değiştirdiğini söyle. Yazılan değerler [[gizli:N]] olarak görünür: yerinde bırak, sorma, tahmin etme. Kaydedilen metinleri göremezsin; yalnız sütun adları ve satır sayıları gelir. run_flow gerçek sitede gerçek işlem yapar; kullanıcı istemeden çalıştırma ve onay vermediyse üsteleme.";
+const INSTRUCTIONS: &str = "Limit Akış, kullanıcının kendi Chrome'unda tanımlı adımları ve döngüleri çalıştırır. Önce list_sets'te uyan hazır akış var mı bak; yoksa format_guide'ı okuyup yaz. Düzen: save_flow → run_flow → hata varsa run_report'taki yola, koda ve seen bilgisine göre get_flow ile alıp düzelt, save_flow (id ile), yeniden dene. Önce goal ve outline'dan akışın ne yapmaya çalıştığını anla. Başarılı görünen çalışmada da findings, warnings, tur sayıları ve savedColumns'a bak: 0 tur, sınıra takılan döngü ve farklı satır sayıları sessiz hatadır. Tek seferde bir nedeni düzelt ve kullanıcıya neyi neden değiştirdiğini söyle. Yazılan değerler [[gizli:N]] olarak görünür: yerinde bırak, sorma, tahmin etme. Kaydedilen metinleri göremezsin; yalnız sütun adları ve satır sayıları gelir. run_flow gerçek sitede gerçek işlem yapar; kullanıcı istemeden çalıştırma ve onay vermediyse üsteleme.";
 
 fn tools() -> Value {
     let id = json!({"type": "string", "description": "Akışın id'si (list_flows)"});
@@ -24,6 +24,9 @@ fn tools() -> Value {
         tool("format_guide", "Akış JSON biçiminin tamamı: adımlar, döngüler, koşullar, değişkenler, örnek. Akış yazmadan önce bir kez oku.", json!({}), &[], true),
         tool("list_flows", "Akışlar: id, ad, tetikleyiciler, son çalışmanın durumu ve şu an çalışan akış.", json!({}), &[], true),
         tool("get_flow", "Bir akışın kurgusu: amacı, bütün adımları (flow), yollarıyla düz anlatımı (outline) ve bilinen döngü hatalarına karşı uyarılar (warnings). Yazılan değerler [[gizli:N]] olarak gizlidir.", json!({"id": id}), &["id"], true),
+        tool("list_sets", "Denenmiş hazır akışlar, konularına göre: ne yaptığı ve doldurulacak alanları (fields). Yeni akış yazmadan önce uyan var mı bak.", json!({}), &[], true),
+        tool("use_set", "Hazır akışı alanlarını doldurup yeni akış olarak ekler. kind=value/area alanları kullanıcının özel değerleridir: kullanıcı vermediyse boş bırak, panelde kendisi doldurur. Görmediğin seçiciyi uydurma. Kaydedilen akış her çalışmadan önce kullanıcıya sorar.",
+            json!({"set": {"type": "string", "description": "list_sets'teki akış id'si"}, "values": {"type": "object", "description": "alan key'i → değer (metin)", "additionalProperties": {"type": "string"}}}), &["set"], false),
         tool("save_flow", "Yeni akış ekler; id verilirse o akışı günceller (verilmeyen üst alanlar aynı kalır, steps verilirse tamamı değişir). Geçersizse hiçbir şey kaydedilmez ve her hatanın yeri döner. Kaydedilen akış, kullanıcı panelde kapatana kadar her çalışmadan önce kullanıcıya sorar.",
             json!({"id": id, "flow": {"type": "object", "description": "format_guide'daki biçimde akış"}}), &["flow"], false),
         tool("run_flow", "Akışı kullanıcının Chrome'unda gerçekten çalıştırır; gerekirse Mac'te kullanıcıdan onay istenir. 45 saniyede biterse raporu, bitmezse 'running' döner; sonra run_report ile bak.", json!({"id": id}), &["id"], false),
@@ -59,6 +62,11 @@ pub fn call(name: &str, a: &Value) -> Answer {
             Ok(json!({"flows": out, "running": running()?}))
         }
         "get_flow" => Ok(report::plan(&find(a)?)),
+        "list_sets" => Ok(sets::catalog()),
+        "use_set" => {
+            let f = sets::fill(a["set"].as_str().unwrap_or_default(), &a["values"], true).map_err(|e| json!({"saved": false, "errors": e}))?;
+            put(Flow { id: new_id(), confirm: true, ..f })
+        }
         "save_flow" => {
             let old = if a["id"].is_string() { Some(find(a)?) } else { None };
             let Some(given) = a["flow"].as_object() else { return Err(json!("flow bir JSON nesnesi olmalı.")) };
@@ -76,19 +84,7 @@ pub fn call(name: &str, a: &Value) -> Answer {
                 f.steps = serde_json::from_value(steps).map_err(|e| json!(e.to_string()))?;
             }
             (f.id, f.profile) = old.map_or_else(|| (new_id(), String::new()), |o| (o.id, o.profile));
-            let fill = serde_json::to_string(&f.steps).unwrap_or_default().contains("DOLDUR:");
-            let id = f.id.clone();
-            let warnings = lint::warnings(&edit::masked(&f)["steps"]);
-            let mut note = "Kaydedildi. Her çalışmadan önce kullanıcıya sorulur.".to_string();
-            if fill {
-                note += " DOLDUR: yazan değerleri kullanıcı panelde (limit-akis panel) doldurmalı; o zamana kadar çalışmaz.";
-            }
-            match edit::put(f) {
-                Ok(()) => {}
-                Err(Fault::Clock) => note += " Ama zamanlayıcı kurulamadı: saatinde çalışmaz.",
-                Err(Fault::Disk) => return Err(json!("Kayıt dosyası yazılamadı.")),
-            }
-            Ok(json!({"saved": true, "id": id, "note": note, "warnings": warnings}))
+            put(f)
         }
         "run_flow" => {
             let f = find(a)?;
@@ -124,6 +120,22 @@ pub fn call(name: &str, a: &Value) -> Answer {
         }
         _ => Err(json!("Böyle bir araç yok.")),
     }
+}
+
+fn put(f: Flow) -> Answer {
+    let fill = serde_json::to_string(&f.steps).unwrap_or_default().contains("DOLDUR:");
+    let id = f.id.clone();
+    let warnings = lint::warnings(&edit::masked(&f)["steps"]);
+    let mut note = "Kaydedildi. Her çalışmadan önce kullanıcıya sorulur.".to_string();
+    if fill {
+        note += " DOLDUR: yazan değerleri kullanıcı panelde (limit-akis panel) doldurmalı; o zamana kadar çalışmaz.";
+    }
+    match edit::put(f) {
+        Ok(()) => {}
+        Err(Fault::Clock) => note += " Ama zamanlayıcı kurulamadı: saatinde çalışmaz.",
+        Err(Fault::Disk) => return Err(json!("Kayıt dosyası yazılamadı.")),
+    }
+    Ok(json!({"saved": true, "id": id, "note": note, "warnings": warnings}))
 }
 
 fn new_id() -> String {

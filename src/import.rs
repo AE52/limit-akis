@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 use crate::flow::{Flow, Step};
 
 pub const PROMPT: &str = include_str!("../PROMPT.md");
-const KEYS: [&str; 11] = ["name", "goal", "url", "steps", "enabled", "everyMin", "dailyAt", "event", "cooldownMin", "keepTab", "confirm"];
+const KEYS: [&str; 13] = ["name", "goal", "url", "steps", "enabled", "everyMin", "dailyAt", "event", "cooldownMin", "keepTab", "keepHistory", "then", "confirm"];
 
 #[derive(Default)]
 struct Check {
@@ -111,10 +111,15 @@ impl Check {
             self.url(&v["url"], &format!("{at}.url"));
         }
         if !matches!(kind, "click" | "save") {
-            let texts = [&v["value"], &v["url"], &v["cond"]["value"], if kind == "type" { &Value::Null } else { &v["text"] }];
+            let texts = [&v["value"], &v["url"], &v["cond"]["value"], &v["cond"]["than"], if kind == "type" { &Value::Null } else { &v["text"] }];
             for t in texts.into_iter().filter_map(Value::as_str) {
                 self.vars(t, at, inside);
             }
+        }
+        match v["cond"]["kind"].as_str() {
+            Some("changed") if !self.saved.contains(v["cond"]["value"].as_str().unwrap_or_default()) => self.errors.push(format!("{at}.cond: changed için value, daha önce save ile kaydedilen ad olmalı")),
+            Some("below" | "above") if v["cond"]["than"].as_str().is_none_or(str::is_empty) => self.errors.push(format!("{at}.cond: than gerekli, ör. \"500\"")),
+            _ => {}
         }
         if let Some(name) = v["name"].as_str() {
             self.saved.insert(name.into());

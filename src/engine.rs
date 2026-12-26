@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Map, Value, json};
 
 use crate::bridge::{Browser, code_of};
-use crate::flow::{Cond, Flow, Step, Target};
+use crate::flow::{Cond, CondKind, Flow, Step, Target};
 
 const PAGE: &str = include_str!("page.js");
 const MARKED: &str = "[data-limit-akis]";
@@ -20,6 +20,7 @@ pub trait Host {
     /// Yürütülen adımın yolu ("3[4].2": 3. adımdaki döngünün 4. turu, 2. adım) ve toplam işlem sayısı.
     fn progress(&self, path: &str, actions: u64);
     fn approve(&self, text: &str) -> bool;
+    fn notify(&self, text: &str);
 }
 
 #[derive(Debug, PartialEq)]
@@ -48,6 +49,8 @@ pub struct Outcome {
     pub errors: Vec<Value>,
     /// Döngü turlarından arındırılmış yola göre: runs, fails, ms; döngülerde turns ve hitMax.
     pub stats: Map<String, Value>,
+    /// Kaydedilen metinler, öğesine göre; sonraki çalışmanın "değişti mi" koşulu için.
+    pub memory: Map<String, Value>,
     /// Son 40 adım: yol, süre, hata kodu.
     pub trace: VecDeque<Value>,
 }
@@ -60,12 +63,14 @@ pub struct Engine<'a> {
     pub vars: HashMap<String, String>,
     pub patience: Duration,
     pub outcome: Outcome,
+    /// Önceki çalışmanın memory'si.
+    pub previous: Value,
     seen: RefCell<Value>,
 }
 
 impl<'a> Engine<'a> {
     pub fn new(browser: &'a dyn Browser, host: &'a dyn Host, tab: i64) -> Self {
-        Self { browser, host, tab, chain: vec![], vars: HashMap::new(), patience: Duration::from_secs(20), outcome: Outcome::default(), seen: RefCell::default() }
+        Self { browser, host, tab, chain: vec![], vars: HashMap::new(), patience: Duration::from_secs(20), outcome: Outcome::default(), previous: Value::Null, seen: RefCell::default() }
     }
 
     fn call(&self, method: &str, mut params: Value) -> Result<Value, End> {
@@ -110,6 +115,19 @@ impl<'a> Engine<'a> {
         self.call("wait", json!({"timeout": 20})).map(drop)
     }
 
+    /// Başlayan sayfa değişimi bitene kadar bekler. İndirme de değişim gibi başlar ama sayfa kalır: 10 sn yeter.
+    fn arrived(&self) -> Done {
+        self.poll(Duration::from_secs(10), || Ok(self.js("leaving", json!([]))? == false))?;
+        self.loaded()
+    }
+
+    fn leave(&self, method: &str) -> Done {
+        self.js("stamp", json!([]))?;
+        self.call(method, json!({}))?;
+        self.poll(Duration::from_secs(10), || Ok(self.js("fresh", json!([method == "reload"]))? == true))?;
+        self.loaded()
+    }
+
     fn chain_for(&self, item: bool) -> Result<&[(String, usize)], End> {
         match (item, self.chain.is_empty()) {
             (true, true) => Err(End::Fail("no_item")),
@@ -148,10 +166,29 @@ impl<'a> Engine<'a> {
     }
 
     fn holds(&self, c: &Cond) -> Result<bool, End> {
+        match c.kind {
+            CondKind::Changed => {
+                let now = self.vars.get(&c.value).ok_or(End::Fail("unknown_var"))?;
+                // İlk çalışmada karşılaştıracak bir şey yok: değişmemiş sayılır.
+                return Ok(self.previous[self.memory_key(&c.value)].as_str().is_some_and(|old| old != now));
+            }
+            CondKind::Below | CondKind::Above => {
+                let n = |t: &str| self.fill(t, false).and_then(|t| number(&t).ok_or(End::Fail("not_a_number")));
+                let (a, b) = (n(&c.value)?, n(&c.than)?);
+                return Ok(if c.kind == CondKind::Below { a < b } else { a > b });
+            }
+            _ => {}
+        }
         self.loaded()?;
         let value = self.fill(&c.value, false)?;
         let args = json!([self.chain_for(c.item)?, c.kind, value]);
         self.poll(Duration::from_secs(c.wait), || Ok(self.js("cond", args.clone())? == true))
+    }
+
+    /// Listede satırın kendisi, sayfadaki öğelerde sırası: atlanan bir tur ötekileri kaydırmaz.
+    fn memory_key(&self, name: &str) -> String {
+        let at: Vec<_> = self.chain.iter().map(|(_, i)| i.to_string()).collect();
+        format!("{name}|{}|{}", self.vars.get("oge").map_or("", String::as_str), at.join("."))
     }
 
     /// {{oge}}, {{oge.2}}, {{sira}} ve kaydedilmiş {{ad}} değerlerini yerine koyar.
@@ -213,6 +250,7 @@ impl<'a> Engine<'a> {
     fn turn(&mut self, steps: &[Step], path: &str, n: usize, skip_errors: bool) -> Result<bool, End> {
         self.count(path, "turns", 1);
         let outer = self.vars.insert("sira".into(), n.to_string());
+        let before: Vec<_> = if skip_errors { saves(steps).into_iter().map(|c| (c, self.rows(c))).collect() } else { vec![] };
         let r = self.steps(steps, &format!("{path}[{n}]."));
         match outer {
             Some(v) => self.vars.insert("sira".into(), v),
@@ -224,9 +262,23 @@ impl<'a> Engine<'a> {
             Err(End::Fail(c)) if skip_errors && !fatal(c) => {
                 self.outcome.skipped += 1;
                 self.recovered();
+                self.level(&before);
                 Ok(true)
             }
             Err(e) => Err(e),
+        }
+    }
+
+    fn rows(&self, column: &str) -> usize {
+        self.outcome.out.get(column).and_then(Value::as_array).map_or(0, Vec::len)
+    }
+
+    /// Yarıda kalan turun eksik hücrelerini boş doldurur: sonraki satırlar kaymaz.
+    fn level(&mut self, before: &[(&str, usize)]) {
+        let grew = before.iter().map(|(c, n)| self.rows(c) - n).max().unwrap_or(0).max(1);
+        for (c, n) in before {
+            let column = self.outcome.out.entry(*c).or_insert_with(|| json!([]));
+            column.as_array_mut().unwrap().resize(n + grew, "".into());
         }
     }
 
@@ -282,9 +334,16 @@ impl<'a> Engine<'a> {
         match s {
             Step::Click { target } => {
                 let at = self.locate(target, false)?;
+                let real = at["js"] == false;
+                self.js("arm", json!([]))?;
                 self.call("click", at)?;
                 self.rest(Duration::from_millis(500))?;
-                self.loaded()
+                // Sayfa o anda değişiyorsa sorulamaz: tıklama ulaşmış demektir.
+                if real && self.js("missed", json!([])).is_ok_and(|m| m == true) {
+                    self.call("click", json!({"selector": MARKED, "js": true}))?;
+                    self.rest(Duration::from_millis(500))?;
+                }
+                self.arrived()
             }
             Step::Type { target, value, clear, submit } => {
                 let text = self.fill(value, false)?;
@@ -294,10 +353,13 @@ impl<'a> Engine<'a> {
                 } else {
                     self.call("click", at)?;
                 }
+                if *submit {
+                    self.js("arm", json!([]))?;
+                }
                 self.call("type", json!({"text": text, "clear": clear, "submit": submit}))?;
                 if *submit {
                     self.rest(Duration::from_millis(500))?;
-                    self.loaded()?;
+                    self.arrived()?;
                 }
                 Ok(())
             }
@@ -309,6 +371,7 @@ impl<'a> Engine<'a> {
                 let r = self.call("text", json!({"selector": MARKED, "links": false, "fields": false}))?;
                 let text = r["text"].as_str().unwrap_or_default().trim().to_string();
                 self.vars.insert(name.clone(), text.clone());
+                self.outcome.memory.insert(self.memory_key(name), text.clone().into());
                 let column = self.outcome.out.entry(name.clone()).or_insert_with(|| json!([]));
                 column.as_array_mut().unwrap().push(text.into());
                 Ok(())
@@ -330,9 +393,13 @@ impl<'a> Engine<'a> {
                 self.call("scroll", params)?;
                 self.rest(Duration::from_millis(500))
             }
-            Step::Back => self.call("back", json!({})).map(drop),
-            Step::Reload => self.call("reload", json!({})).map(drop),
+            Step::Back => self.leave("back"),
+            Step::Reload => self.leave("reload"),
             Step::Approve { text } => if self.host.approve(&self.fill(text, false)?) { Ok(()) } else { Err(End::Fail("declined")) },
+            Step::Notify { text } => {
+                self.host.notify(&self.fill(text, false)?);
+                Ok(())
+            }
 
             Step::Repeat { times, skip_errors, steps } => {
                 for n in 1..=*times as usize {
@@ -403,6 +470,25 @@ impl<'a> Engine<'a> {
     }
 }
 
+/// Adımların kaydettiği sütunlar.
+fn saves(steps: &[Step]) -> Vec<&str> {
+    let mut all = vec![];
+    for s in steps {
+        match s {
+            Step::Save { name, .. } => all.push(name.as_str()),
+            Step::Repeat { steps, .. } | Step::ForEach { steps, .. } | Step::ForList { steps, .. } | Step::While { steps, .. } | Step::Retry { steps, .. } => all.extend(saves(steps)),
+            Step::If { steps, otherwise, .. } => {
+                all.extend(saves(steps));
+                all.extend(saves(otherwise));
+            }
+            _ => {}
+        }
+    }
+    all.sort_unstable();
+    all.dedup();
+    all
+}
+
 /// Yeniden denemenin ya da turu atlamanın çözmeyeceği hatalar.
 fn fatal(code: &str) -> bool {
     matches!(code, "cancelled" | "declined" | "step_limit" | "tab_closed" | "stopped" | "chrome_not_connected" | "chrome_disconnected" | "blocked_site" | "no_item" | "unknown_var")
@@ -412,14 +498,46 @@ fn secs(s: f64) -> Duration {
     Duration::from_secs_f64(if s.is_finite() { s.clamp(0.0, 86_400.0) } else { 0.0 })
 }
 
+/// Metindeki ilk sayı: "1.234,50 TL", "£51.77", "1 299 ₺".
+pub fn number(text: &str) -> Option<f64> {
+    let c: Vec<char> = text.chars().collect();
+    let start = c.iter().position(char::is_ascii_digit)?;
+    let digits = |i: usize| c[i..].iter().take_while(|c| c.is_ascii_digit()).count();
+    let (mut s, mut i) = (String::new(), start);
+    while i < c.len() {
+        match c[i] {
+            d if d.is_ascii_digit() => s.push(d),
+            p @ ('.' | ',') if i + 1 < c.len() && digits(i + 1) > 0 => s.push(p),
+            // Boşluk yalnız binlik ayırıcıysa sayıyı sürdürür.
+            ' ' | '\u{a0}' | '\u{202f}' if i + 1 < c.len() && digits(i + 1) == 3 => {}
+            _ => break,
+        }
+        i += 1;
+    }
+    let last = s.rfind(['.', ',']);
+    let decimal = last.filter(|&p| {
+        let (mark, seps) = (&s[p..=p], s.matches(['.', ',']).count());
+        let mixed = s.contains('.') && s.contains(',');
+        if mixed { s.matches(mark).count() == 1 } else { seps == 1 && (s.len() - p != 4 || s.starts_with('0')) }
+    });
+    let clean: String = s.char_indices().filter_map(|(i, c)| if Some(i) == decimal { Some('.') } else { c.is_ascii_digit().then_some(c) }).collect();
+    let n: f64 = clean.parse().ok()?;
+    Some(if start > 0 && matches!(c[start - 1], '-' | '−') && (start == 1 || c[start - 2].is_whitespace()) { -n } else { n })
+}
+
 fn percent(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
-pub fn run_flow(browser: &dyn Browser, host: &dyn Host, flow: &Flow) -> Outcome {
-    // İçe aktarılan akışta doldurulmamış yer varsa hiç başlama.
+pub fn unfilled(flow: &Flow) -> bool {
     let text = serde_json::to_string(&flow.steps).unwrap_or_default();
-    if text.contains("DOLDUR:") || text.contains("[[gizli:") {
+    text.contains("DOLDUR:") || text.contains("[[gizli:")
+}
+
+/// previous: önceki çalışmanın memory'si. leave_open: hata olursa sekme, kullanıcı baksın diye açık kalır.
+pub fn run_flow(browser: &dyn Browser, host: &dyn Host, flow: &Flow, previous: Value, leave_open: bool) -> Outcome {
+    // İçe aktarılan akışta doldurulmamış yer varsa hiç başlama.
+    if unfilled(flow) {
         return Outcome { step: "0".into(), code: "needs_value", ..Outcome::default() };
     }
     let tab = match browser.call("open", json!({"url": flow.url})) {
@@ -427,12 +545,13 @@ pub fn run_flow(browser: &dyn Browser, host: &dyn Host, flow: &Flow) -> Outcome 
         Err(e) => return Outcome { step: "0".into(), code: code_of(&e), ..Outcome::default() },
     };
     let mut e = Engine::new(browser, host, tab);
+    e.previous = previous;
     // Döngü dışındaki "çık", akışı bitirir.
     match e.steps(&flow.steps, "") {
         Err(End::Fail(c)) => e.outcome.code = c,
         _ => e.outcome.ok = true,
     }
-    // Kendi sekmemiz; hata olduysa kullanıcı baksın diye açık kalır.
-    let _ = browser.call(if flow.keep_tab || !e.outcome.ok { "release" } else { "close" }, json!({"tab": tab}));
+    // Kendi sekmemiz.
+    let _ = browser.call(if flow.keep_tab || (leave_open && !e.outcome.ok) { "release" } else { "close" }, json!({"tab": tab}));
     e.outcome
 }
