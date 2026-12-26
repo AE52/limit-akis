@@ -431,3 +431,29 @@ fn a_click_the_page_never_received_is_repeated_once() {
         assert_eq!((go(&f, step.clone()).0, f.js_clicks.get()), (Ok(()), again));
     }
 }
+
+#[test]
+fn a_lost_hook_returns_only_while_installed() {
+    use std::{fs, process::{Command, Stdio}};
+    let dir = std::env::temp_dir().join(format!("limit-akis-heal-{}", std::process::id()));
+    let (root, conf) = (dir.join("kok"), dir.join("ayar"));
+    fs::create_dir_all(root.join("bin")).unwrap();
+    fs::create_dir_all(&conf).unwrap();
+    fs::write(root.join("bin/limit-akis"), "").unwrap();
+    let file = conf.join("settings.json");
+    let start = || {
+        let s = Command::new(env!("CARGO_BIN_EXE_limit-akis")).arg("mcp").env("LIMIT_AKIS_DIR", &root).env("CLAUDE_CONFIG_DIR", &conf).stdin(Stdio::null()).status().unwrap();
+        assert!(s.success());
+        fs::read_to_string(&file).unwrap()
+    };
+    fs::write(&file, r#"{"model":"x"}"#).unwrap();
+    assert_eq!(start(), r#"{"model":"x"}"#, "kurulu değilken dokunulmaz");
+    fs::write(root.join("hook-acik"), "").unwrap();
+    let healed = start();
+    assert!(healed.contains("limit-akis-hook") && healed.contains("\"model\""));
+    assert_eq!(start(), healed, "yerindeyken dokunulmaz");
+    fs::write(&file, "bozuk").unwrap();
+    assert_eq!(start(), "bozuk", "okunamayan ayara dokunulmaz");
+    assert_eq!(fs::read_to_string(root.join("onarim.log")).unwrap().lines().count(), 1);
+    fs::remove_dir_all(&dir).unwrap();
+}

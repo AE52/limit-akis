@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 use std::error::Error;
 use std::fs;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -12,6 +13,7 @@ use crate::flow::Flow;
 use crate::store::{self, home, root};
 
 const MARK: &str = "limit-akis-hook";
+const WANTED: &str = "hook-acik";
 
 pub fn with_hook(settings: &Value, command: Option<&str>) -> Value {
     let mut s = settings.clone();
@@ -98,6 +100,45 @@ fn register(on: bool, bin: &Path) {
     }
 }
 
+fn command(bin: &Path) -> String {
+    format!("'{}' tetik # {MARK}", bin.display().to_string().replace('\'', r"'\''"))
+}
+
+fn replace(f: &Path, before: &str, after: &Value) -> io::Result<()> {
+    let beside = |end: &str| PathBuf::from(format!("{}.{end}", f.display()));
+    // Yeniden kurulum, hook'suz ilk yedeği ezmesin.
+    if !before.contains(MARK) {
+        fs::copy(f, beside("limit-akis-yedek"))?;
+    }
+    let tmp = beside(&format!("limit-akis-tmp-{}", std::process::id()));
+    fs::write(&tmp, serde_json::to_string_pretty(after)? + "\n")?;
+    fs::set_permissions(&tmp, fs::metadata(f)?.permissions())?;
+    // O arada başkası yazdıysa onunkini ezme.
+    if fs::read_to_string(f)? != before {
+        return fs::remove_file(&tmp);
+    }
+    fs::rename(&tmp, f)
+}
+
+/// Her oturum açılışında (MCP ile): başka bir program bu oturumun ayar dosyasından hook'u silmişse geri ekler.
+pub fn heal() -> Result<(), Box<dyn Error>> {
+    let dir = std::env::var_os("CLAUDE_CONFIG_DIR").map_or_else(|| home().join(".claude"), PathBuf::from);
+    let bin = root().join("bin/limit-akis");
+    if !root().join(WANTED).exists() || !bin.exists() {
+        return Ok(());
+    }
+    let f = fs::canonicalize(dir.join("settings.json"))?;
+    let before = fs::read_to_string(&f)?;
+    if before.contains(MARK) {
+        return Ok(());
+    }
+    replace(&f, &before, &with_hook(&serde_json::from_str(&before)?, Some(&command(&bin))))?;
+    // Kimin sildiği araştırılabilsin.
+    let mut log = fs::OpenOptions::new().create(true).append(true).open(root().join("onarim.log"))?;
+    writeln!(log, "{} {}", store::now(), f.display())?;
+    Ok(())
+}
+
 pub fn install(on: bool) -> Result<(), Box<dyn Error>> {
     let bin = root().join("bin/limit-akis");
     if on {
@@ -107,7 +148,9 @@ pub fn install(on: bool) -> Result<(), Box<dyn Error>> {
         fs::copy(std::env::current_exe()?, &new)?;
         fs::rename(&new, &bin)?;
     }
-    let command = format!("'{}' tetik # {MARK}", bin.display().to_string().replace('\'', r"'\''"));
+    let command = command(&bin);
+    // Yalnız kurulu programda durur: kaldırılan hook kendiliğinden geri gelmesin.
+    if on { fs::write(root().join(WANTED), "")? } else { let _ = fs::remove_file(root().join(WANTED)); }
     for f in settings_files() {
         let before = fs::read_to_string(&f)?;
         let settings: Value = serde_json::from_str(&before).map_err(|e| format!("{}: {e}", f.display()))?;
@@ -116,15 +159,7 @@ pub fn install(on: bool) -> Result<(), Box<dyn Error>> {
             println!("Değişmedi: {}", f.display());
             continue;
         }
-        let beside = |end: &str| PathBuf::from(format!("{}.{end}", f.display()));
-        // Yeniden kurulum, hook'suz ilk yedeği ezmesin.
-        if !before.contains(MARK) {
-            fs::copy(&f, beside("limit-akis-yedek"))?;
-        }
-        let tmp = beside("limit-akis-tmp");
-        fs::write(&tmp, serde_json::to_string_pretty(&after)? + "\n")?;
-        fs::set_permissions(&tmp, fs::metadata(&f)?.permissions())?;
-        fs::rename(&tmp, &f)?;
+        replace(&f, &before, &after)?;
         println!("{}: {}", if on { "Hook eklendi" } else { "Hook kaldırıldı" }, f.display());
     }
     register(on, &bin);

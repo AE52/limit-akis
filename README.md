@@ -16,7 +16,7 @@ cargo run --release -- kur
 ~/.limit-akis/bin/limit-akis panel
 ```
 
-`kur`, programı `~/.limit-akis/bin` içine kopyalar ve Claude Code ayarlarına bir `StopFailure` (`rate_limit`) hook'u ekler: `~/.claude`, `CLAUDE_CONFIG_DIR` ve Orca hesap profilleri. Değişen her ayarın yanında `.limit-akis-yedek` yedeği durur. `kaldir` hook'ları siler.
+`kur`, programı `~/.limit-akis/bin` içine kopyalar ve Claude Code ayarlarına bir `StopFailure` (`rate_limit`) hook'u ekler: `~/.claude`, `CLAUDE_CONFIG_DIR` ve Orca hesap profilleri. Değişen her ayarın yanında `.limit-akis-yedek` yedeği durur. `kaldir` hook'ları siler. Başka bir program hook'u silerse, sonraki Claude Code oturumunun açılışında o oturumun ayarına geri eklenir (`~/.limit-akis/onarim.log`); `kaldir` sonrasında eklenmez.
 
 | Komut | |
 | :- | :- |
