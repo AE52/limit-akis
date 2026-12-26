@@ -1,9 +1,9 @@
 use std::error::Error;
-use std::process::Command;
 
-use limit_akis::{import, install, mcp, run::{self, Why}, server::Panel, store};
+use limit_akis::{import, install, mcp, os, run::{self, Why}, server::Panel, store};
 
 fn main() {
+    os::init();
     if let Err(e) = go() {
         eprintln!("Hata: {e}");
         std::process::exit(1);
@@ -16,7 +16,7 @@ fn go() -> Result<(), Box<dyn Error>> {
     match args[..] {
         ["panel"] => {
             let p = Panel::bind().map_err(|e| e.to_string())?;
-            Command::new("/usr/bin/open").arg(p.url()).status()?;
+            os::open(p.url().as_ref()).map_err(|e| format!("tarayıcı açılamadı ({e}); adresi görmek için: limit-akis panel --url"))?;
             println!("Panel tarayıcıda açıldı. Kapatmak için Ctrl+C.");
             p.serve();
         }
@@ -25,7 +25,7 @@ fn go() -> Result<(), Box<dyn Error>> {
             println!("{}", p.url());
             p.serve();
         }
-        ["tetik"] => run::trigger()?,
+        ["tetik"] | ["tetik", install::MARK] => run::trigger()?,
         ["olay", name] => run::detach(&["calistir", "--olay", name])?,
         ["mcp"] => {
             install::keep_healed();
@@ -35,7 +35,10 @@ fn go() -> Result<(), Box<dyn Error>> {
         ["calistir", "--limit"] => run::execute(Why::Limit)?,
         ["calistir", "--olay", name] => run::execute(Why::Event(name))?,
         ["calistir", "--ajan", id] => run::execute(Why::Agent(id))?,
-        ["calistir", "--saat"] => run::execute(Why::Clock)?,
+        ["calistir", "--saat", ref env @ ..] => {
+            os::take_env(env);
+            run::execute(Why::Clock)?;
+        }
         ["calistir", id] => run::execute(Why::Manual(id))?,
         ["dur"] => if store::running() { store::ask_stop()? },
         ["kur"] => install::install(true)?,

@@ -1,7 +1,5 @@
 use std::error::Error;
-use std::fs::File;
 use std::io::Read;
-use std::process::Command;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -10,7 +8,7 @@ use tiny_http::{Header, Method, Request, Response, Server};
 use crate::bridge::{Bridge, Browser, code_of};
 use crate::engine::{End, Engine, Host};
 use crate::flow::{Flow, Step};
-use crate::{edit, import, report, run, sets, store};
+use crate::{edit, import, os, report, run, sets, store};
 
 const PANEL: &str = include_str!("panel.html");
 const MAX_BODY: u64 = 8 << 20;
@@ -33,7 +31,7 @@ impl Host for Recording {
 impl Panel {
     pub fn bind() -> Result<Arc<Self>, Box<dyn Error + Send + Sync>> {
         let mut key = [0u8; 24];
-        File::open("/dev/urandom")?.read_exact(&mut key)?;
+        os::random(&mut key)?;
         let server = Server::http("127.0.0.1:0")?;
         let host = server.server_addr().to_string();
         Ok(Arc::new(Self { server, host, token: key.iter().map(|b| format!("{b:02x}")).collect() }))
@@ -109,7 +107,7 @@ fn api(name: &str, mut b: Value) -> Result<Value, &'static str> {
             json!({})
         }
         "folder" => {
-            Command::new("/usr/bin/open").arg(store::tables().map_err(disk)?).status().map_err(disk)?;
+            os::open(&store::tables().map_err(disk)?).map_err(disk)?;
             json!({})
         }
         "forget" => {

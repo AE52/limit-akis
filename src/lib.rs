@@ -7,6 +7,7 @@ pub mod import;
 pub mod install;
 pub mod lint;
 pub mod mcp;
+pub mod os;
 pub mod report;
 pub mod run;
 pub mod server;

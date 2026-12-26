@@ -1,11 +1,12 @@
 //! Rustca Chrome Köprüsü'nün yerel soketi: istek başına bir JSON satırı gider, bir JSON satırı gelir.
 
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+
+use crate::os;
 
 pub trait Browser {
     fn call(&self, method: &str, params: Value) -> Result<Value, String>;
@@ -21,8 +22,7 @@ const LIMIT_MS: u64 = 60_000;
 impl Browser for Bridge {
     fn call(&self, method: &str, params: Value) -> Result<Value, String> {
         let lost = |_| "chrome_not_connected".to_string();
-        let mut s = UnixStream::connect(socket()).map_err(lost)?;
-        s.set_read_timeout(Some(Duration::from_millis(LIMIT_MS + 5_000))).map_err(lost)?;
+        let mut s = os::bridge(&socket(), Duration::from_millis(LIMIT_MS + 5_000)).map_err(lost)?;
         let req = json!({"role": "call", "method": method, "params": params, "profile": self.profile, "timeoutMs": LIMIT_MS});
         s.write_all(format!("{req}\n").as_bytes()).map_err(lost)?;
         let mut line = String::new();
@@ -36,7 +36,7 @@ impl Browser for Bridge {
 }
 
 fn socket() -> PathBuf {
-    std::env::var_os("LIMIT_AKIS_SOCKET").map_or_else(|| crate::store::home().join(".rustca/chrome-bridge.sock"), PathBuf::from)
+    std::env::var_os("LIMIT_AKIS_SOCKET").map_or_else(|| os::home().join(".rustca/chrome-bridge.sock"), PathBuf::from)
 }
 
 /// Hatanın yalnız kodu: mesajın kendisi sayfa ya da akış verisi taşıyabilir.

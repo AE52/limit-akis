@@ -443,7 +443,7 @@ fn a_lost_hook_returns_only_while_installed() {
     let (root, conf) = (dir.join("kok"), dir.join("ayar"));
     fs::create_dir_all(root.join("bin")).unwrap();
     fs::create_dir_all(&conf).unwrap();
-    fs::write(root.join("bin/limit-akis"), "").unwrap();
+    fs::write(root.join(format!("bin/limit-akis{}", std::env::consts::EXE_SUFFIX)), "").unwrap();
     let file = conf.join("settings.json");
     let start = || {
         let s = Command::new(env!("CARGO_BIN_EXE_limit-akis")).arg("mcp").env("LIMIT_AKIS_DIR", &root).env("CLAUDE_CONFIG_DIR", &conf).stdin(Stdio::null()).status().unwrap();

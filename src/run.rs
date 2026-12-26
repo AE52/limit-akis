@@ -2,7 +2,6 @@ use std::cell::Cell;
 use std::collections::VecDeque;
 use std::error::Error;
 use std::io;
-use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -13,21 +12,12 @@ use crate::edit;
 use crate::engine::{Host, Outcome, Past, run_flow, unfilled};
 use crate::flow::Flow;
 pub use crate::when::today_at;
-use crate::{lint, store, when};
-
-fn osa(script: &str, arg: &str) -> String {
-    let out = Command::new("/usr/bin/osascript").args(["-e", script, arg]).stderr(Stdio::null()).output();
-    out.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
-}
+use crate::{lint, os, store, when};
 
 fn notify(text: &str) {
     if std::env::var_os("LIMIT_AKIS_QUIET").is_none() {
-        osa("on run a\ndisplay notification (item 1 of a) with title \"Limit Akış\"\nend run", text);
+        os::notify(text);
     }
-}
-
-fn approve(text: &str) -> bool {
-    osa("on run a\nactivate\nset r to display dialog (item 1 of a) with title \"Limit Akış\" buttons {\"Vazgeç\", \"Devam\"} default button \"Devam\" giving up after 600\nif gave up of r then return \"\"\nreturn button returned of r\nend run", text) == "Devam"
 }
 
 struct Live<'a> {
@@ -46,7 +36,7 @@ impl Host for Live<'_> {
         }
     }
     fn approve(&self, text: &str) -> bool {
-        approve(text)
+        os::approve(text)
     }
     fn notify(&self, text: &str) {
         notify(text);
@@ -57,14 +47,7 @@ impl Host for Live<'_> {
 pub fn detach(args: &[&str]) -> io::Result<()> {
     let mut c = Command::new(std::env::current_exe()?);
     c.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    // SAFETY: setsid, fork ile exec arasında çağrılabilir (async-signal-safe).
-    unsafe {
-        c.pre_exec(|| {
-            libc::setsid();
-            Ok(())
-        });
-    }
-    let mut child = c.spawn()?;
+    let mut child = os::detach(&mut c)?;
     std::thread::spawn(move || child.wait());
     Ok(())
 }
@@ -98,7 +81,7 @@ impl Why<'_> {
     }
 
     fn accepted(&self, f: &Flow) -> io::Result<bool> {
-        let ask = |why: &str| !f.confirm || approve(&format!("{why} Akış çalışsın mı?\n\n{}", f.name));
+        let ask = |why: &str| !f.confirm || os::approve(&format!("{why} Akış çalışsın mı?\n\n{}", f.name));
         let (file, why) = match self {
             Why::Agent(_) => return Ok(ask("Bir yapay zekâ bu akışı çalıştırmak istiyor.")),
             Why::Manual(_) => return Ok(true),
@@ -125,7 +108,7 @@ pub fn clock_due(f: &Flow, last: u64, now: u64) -> bool {
     // 22:00-06:00 gibi gece yarısını aşan aralık da olur.
     let inside = f.window().is_none_or(|(a, b)| if a <= b { (a..b).contains(&minute) } else { minute >= a || minute < b });
     let every = f.every_min > 0 && inside && now.saturating_sub(last) >= f.every_min * 60_000;
-    // Mac o saatte uykudaysa uyanınca çalışır.
+    // Bilgisayar o saatte uykudaysa uyanınca çalışır.
     let daily = f.daily_time().is_some_and(|(h, m)| (last + 1..=now).contains(&today_at(now, h, m)));
     every || daily
 }
@@ -141,8 +124,8 @@ pub fn execute(why: Why) -> Result<(), Box<dyn Error>> {
     }
     let Some(_lock) = store::lock()? else { return Ok(()) };
     store::clear_stop();
-    // Uzun döngülerde Mac boşta uykuya geçmesin; bu süreç bitince caffeinate de biter.
-    let _ = Command::new("/usr/bin/caffeinate").args(["-i", "-w", &std::process::id().to_string()]).stdout(Stdio::null()).spawn();
+    // Uzun döngülerde bilgisayar boşta uykuya geçmesin.
+    os::keep_awake();
     let (mut ran, mut events) = (vec![], VecDeque::new());
     batch(&why, &mut ran, &mut events)?;
     while let Some(name) = events.pop_front() {
@@ -296,7 +279,7 @@ fn write_csv(f: &Flow) -> io::Result<()> {
     if name.trim_start_matches('.').is_empty() || store::flows()?.iter().any(|o| o.id != f.id && o.name.to_lowercase() == f.name.to_lowercase()) {
         name += &format!(" {}", edit::hash(&f.id).get(..6).unwrap_or_default());
     }
-    store::table(name.trim_start_matches('.'), &csv(&table))
+    store::table(&os::file_name(name.trim_start_matches('.')), &csv(&table))
 }
 
 /// Kayda adım değeri ya da sayfa metni yazılmaz.

@@ -1,19 +1,14 @@
 //! Yerel saat: tetikleyicilerin zamanı ve {{bugun}}, {{saat}} değerleri.
 
+use crate::os;
+
 fn local(ms: u64) -> libc::tm {
-    let secs = (ms / 1000) as libc::time_t;
-    // SAFETY: tm düz veridir; localtime_r yalnız verilen yere yazar.
-    unsafe {
-        let mut t: libc::tm = std::mem::zeroed();
-        libc::localtime_r(&secs, &mut t);
-        t
-    }
+    os::local((ms / 1000) as i64)
 }
 
 fn stamp(mut t: libc::tm) -> u64 {
     t.tm_isdst = -1;
-    // SAFETY: t geçerli bir tm'dir; mktime taşan günleri düzeltir.
-    unsafe { libc::mktime(&mut t) as u64 * 1000 }
+    os::stamp(t) as u64 * 1000
 }
 
 /// now'ın yerel gününde bu saat (ms).

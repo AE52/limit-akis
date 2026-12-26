@@ -28,6 +28,7 @@ pub fn explain(code: &str) -> &'static str {
         "unknown_var" => "{{…}} içindeki ad o noktada tanımlı değil: save adımı daha önce çalışmamış ya da adı farklı.",
         "needs_value" => "Akışta DOLDUR: ya da [[gizli:N]] kalmış. Kullanıcı bu değerleri panelde doldurmalı; değeri sen isteme.",
         "blocked_site" => "Kullanıcı bu siteyi eklentide engellemiş.",
+        "chrome_not_connected" if cfg!(windows) => "Rustca Chrome Köprüsü Windows'ta henüz yok: akış bu bilgisayarda çalışamaz. Akışta hata yok; yeniden deneme.",
         "chrome_not_connected" | "chrome_disconnected" | "stopped" => "Chrome kapalı ya da Rustca Chrome Köprüsü eklentisi kapalı/bağlı değil. Kullanıcı açmalı; akışta hata yok.",
         _ => "Bilinmeyen hata.",
     }

@@ -1,8 +1,7 @@
 //! Akışlar ve sonuçlar depo dışında, yalnız bu kullanıcının okuyabildiği klasörde durur.
 
-use std::fs::{self, DirBuilder, File, OpenOptions, Permissions};
+use std::fs::{self, File};
 use std::io::{self, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::PathBuf;
 use std::thread::sleep;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -10,19 +9,16 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde_json::{Value, json};
 
 use crate::flow::Flow;
-
-pub fn home() -> PathBuf {
-    std::env::var_os("HOME").map(PathBuf::from).expect("HOME tanımlı değil")
-}
+use crate::os;
 
 pub fn root() -> PathBuf {
-    std::env::var_os("LIMIT_AKIS_DIR").map_or_else(|| home().join(".limit-akis"), PathBuf::from)
+    std::env::var_os("LIMIT_AKIS_DIR").map_or_else(|| os::home().join(".limit-akis"), PathBuf::from)
 }
 
 fn data() -> io::Result<PathBuf> {
     let dir = root().join("data");
-    DirBuilder::new().recursive(true).mode(0o700).create(&dir)?;
-    fs::set_permissions(root(), Permissions::from_mode(0o700))?;
+    os::private_dir(&dir)?;
+    os::make_private(&root())?;
     Ok(dir)
 }
 
@@ -37,24 +33,24 @@ pub fn read(name: &str, empty: Value) -> io::Result<Value> {
 pub fn write(name: &str, v: &Value) -> io::Result<()> {
     let dir = data()?;
     let tmp = dir.join(format!("{name}.{}.{:?}", std::process::id(), std::thread::current().id()));
-    let mut f = OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
+    let mut f = os::private_file().truncate(true).open(&tmp)?;
     f.write_all(serde_json::to_string_pretty(v)?.as_bytes())?;
-    fs::rename(tmp, dir.join(name))
+    os::rename(&tmp, &dir.join(name))
 }
 
 pub fn tables() -> io::Result<PathBuf> {
     data()?; // kök klasörü yalnız bu kullanıcıya açar
     let dir = root().join("tablolar");
-    DirBuilder::new().recursive(true).mode(0o700).create(&dir)?;
+    os::private_dir(&dir)?;
     Ok(dir)
 }
 
 pub fn table(name: &str, text: &str) -> io::Result<()> {
     let dir = tables()?;
     let tmp = dir.join(format!(".{}.tmp", std::process::id()));
-    let mut f = OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
+    let mut f = os::private_file().truncate(true).open(&tmp)?;
     f.write_all(text.as_bytes())?;
-    fs::rename(tmp, dir.join(format!("{name}.csv")))
+    os::rename(&tmp, &dir.join(format!("{name}.csv")))
 }
 
 pub fn flows() -> io::Result<Vec<Flow>> {
@@ -63,7 +59,7 @@ pub fn flows() -> io::Result<Vec<Flow>> {
 
 /// Oku-değiştir-yaz; panel, MCP ve çalışan akış aynı anda yazabildiği için kilitlidir.
 pub fn update(name: &str, empty: Value, change: impl FnOnce(&mut Value) -> io::Result<()>) -> io::Result<()> {
-    let guard = OpenOptions::new().write(true).create(true).truncate(false).mode(0o600).open(data()?.join("yaz"))?;
+    let guard = os::private_file().truncate(false).open(data()?.join("yaz"))?;
     guard.lock()?;
     let mut v = read(name, empty)?;
     change(&mut v)?;
@@ -75,7 +71,7 @@ pub fn now() -> u64 {
 }
 
 fn lock_file() -> io::Result<File> {
-    OpenOptions::new().write(true).create(true).truncate(false).mode(0o600).open(data()?.join("kilit"))
+    os::private_file().truncate(false).open(data()?.join("kilit"))
 }
 
 /// Aynı anda tek çalışma. Kilit süreç ölünce kendiliğinden kalkar.

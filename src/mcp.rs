@@ -29,7 +29,7 @@ fn tools() -> Value {
             json!({"set": {"type": "string", "description": "list_sets'teki akış id'si"}, "values": {"type": "object", "description": "alan key'i → değer (metin)", "additionalProperties": {"type": "string"}}}), &["set"], false),
         tool("save_flow", "Yeni akış ekler; id verilirse o akışı günceller (verilmeyen üst alanlar aynı kalır, steps verilirse tamamı değişir). Geçersizse hiçbir şey kaydedilmez ve her hatanın yeri döner. Kaydedilen akış, kullanıcı panelde kapatana kadar her çalışmadan önce kullanıcıya sorar.",
             json!({"id": id, "flow": {"type": "object", "description": "format_guide'daki biçimde akış"}}), &["flow"], false),
-        tool("run_flow", "Akışı kullanıcının Chrome'unda gerçekten çalıştırır; gerekirse Mac'te kullanıcıdan onay istenir. 45 saniyede biterse raporu, bitmezse 'running' döner; sonra run_report ile bak.", json!({"id": id}), &["id"], false),
+        tool("run_flow", "Akışı kullanıcının Chrome'unda gerçekten çalıştırır; gerekirse bilgisayarında kullanıcıdan onay istenir. 45 saniyede biterse raporu, bitmezse 'running' döner; sonra run_report ile bak.", json!({"id": id}), &["id"], false),
         tool("run_report", "Bir çalışmanın tam raporu: sonuç, duran adımın yolu ve tanımı, hatanın anlamı, sayfada kaç eşleşme olduğu, metinsiz sayfa iskeleti, döngülerin tur sayıları, adımların hata ve süre istatistiği (stepStats), bunlardan çıkan bulgular (findings), son 40 adım, atlanan hatalar, kaydedilen sütunların satır sayıları.",
             json!({"id": id, "back": {"type": "integer", "minimum": 0, "description": "0: son çalışma, 1: bir önceki…"}}), &["id"], true),
         tool("stop", "Çalışan akışı durdurur.", json!({}), &[], false),
