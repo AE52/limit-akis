@@ -9,6 +9,7 @@ use limit_akis::flow::{Flow, Step};
 use limit_akis::import::{PROMPT, parse};
 use limit_akis::run::{clock_due, is_usage_limit, today_at};
 use limit_akis::{engine::run_flow, install::with_hook};
+use limit_akis::{edit, lint, mcp};
 use serde_json::{Value, json};
 
 /// "li": `items` tane öğe; "#next": `pages` kez var; "bad" seçicisi hiç yok.
@@ -37,6 +38,7 @@ impl Browser for Fake {
                         self.marks.borrow_mut().push(args.to_string());
                         some(json!(args[1] != "bad"))
                     }
+                    "diag" => some(json!({"matches": 0})),
                     "cond" => some(json!(self.pages.get() > 0)),
                     _ => unreachable!(),
                 }
@@ -234,4 +236,64 @@ fn clock_runs_once_per_period() {
     assert!(!clock_due(&flow(0, "09:00"), nine - day, nine - min), "saati gelmedi");
     assert!(clock_due(&flow(5, ""), nine, nine + 5 * min) && !clock_due(&flow(5, ""), nine, nine + 4 * min));
     assert!(!clock_due(&flow(0, "25:00"), 0, nine));
+}
+
+#[test]
+fn masking_hides_values_and_survives_reordering() {
+    let f = parse(&json!({"name": "a", "url": "https://a", "steps": [
+        {"type": "type", "text": "Ad", "value": "SIR1"}, {"type": "forList", "items": "SIR2\nSIR3", "steps": [{"type": "type", "text": "Q", "value": "{{oge}}", "label": "SAYFA"}]}]}).to_string()).unwrap();
+    let mut m = edit::masked(&f);
+    let text = m.to_string();
+    assert!(!text.contains("SIR") && !text.contains("SAYFA") && text.contains("{{oge}}"), "{text}");
+    m["steps"].as_array_mut().unwrap().reverse();
+    assert!(edit::unmask(&mut m["steps"], Some(&f)));
+    assert_eq!((&m["steps"][0]["items"], &m["steps"][1]["value"]), (&json!("SIR2\nSIR3"), &json!("SIR1")));
+    assert!(!edit::unmask(&mut json!([{"type": "type", "value": "[[gizli:9]]"}]), Some(&f)));
+}
+
+#[test]
+fn paths_lead_to_the_step() {
+    let s = json!([{"type": "repeat", "steps": [{"type": "back"}, {"type": "if", "steps": [{"type": "break"}], "otherwise": [{"type": "reload"}]}]}]);
+    let kind = |p: &str| edit::at(&s, p).map(|s| s["type"].as_str().unwrap().to_string());
+    assert_eq!((kind("1[3].1").as_deref(), kind("1[3].2.1").as_deref(), kind("1[12].2.değilse.1").as_deref(), kind("4")), (Some("back"), Some("break"), Some("reload"), None));
+}
+
+#[test]
+fn recovered_errors_are_kept_for_the_report() {
+    let (_, o) = go(&Fake::default(), json!([{"type": "repeat", "times": 2, "skipErrors": true, "steps": [{"type": "click", "selector": "bad"}]}]));
+    assert_eq!(o.errors[1], json!({"step": "1[2].1", "code": "element_not_found", "seen": {"matches": 0}}));
+    assert_eq!((o.code, o.trace.len()), ("", 3));
+}
+
+#[test]
+fn mcp_speaks_the_protocol() {
+    let ask = |m: &str, p: Value| mcp::answer(&json!({"jsonrpc": "2.0", "id": 1, "method": m, "params": p}));
+    assert_eq!(ask("initialize", json!({"protocolVersion": "2025-03-26"})).unwrap()["result"]["protocolVersion"], "2025-03-26");
+    assert_eq!(ask("tools/list", json!({})).unwrap()["result"]["tools"].as_array().unwrap().len(), 7);
+    assert_eq!(ask("yok", json!({})).unwrap()["error"]["code"], -32601);
+    assert!(mcp::answer(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).is_none());
+}
+
+#[test]
+fn lint_finds_the_usual_loop_mistakes_and_accepts_the_prompt_example() {
+    let w = |s: Value| lint::warnings(&s).iter().map(|w| w["path"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    let example = PROMPT.split("```json\n").nth(1).unwrap().split("```").next().unwrap();
+    assert_eq!(w(serde_json::from_str::<Value>(example).unwrap()["steps"].clone()), [""; 0]);
+    assert_eq!(w(json!([{"type": "forEach", "selector": "tr", "steps": [{"type": "click", "text": "Aç"}]}])), ["1"]);
+    assert_eq!(w(json!([{"type": "repeat", "times": 9, "steps": [{"type": "if", "cond": {}, "steps": [{"type": "click", "text": "Sonraki"}], "otherwise": []}]}])), ["1"]);
+    assert_eq!(w(json!([{"type": "while", "cond": {}, "steps": [{"type": "save", "selector": "p", "name": "a"}]}])), ["1"]);
+    assert_eq!(w(json!([{"type": "retry", "steps": [{"type": "click", "text": "Mesajı Gönder"}]}])), ["1.1", "1.1"]);
+    assert_eq!(w(json!([{"type": "approve", "text": "?"}, {"type": "click", "text": "Sil"}, {"type": "click", "text": "Silgi"}])), [""; 0]);
+}
+
+#[test]
+fn stats_expose_silent_loop_failures() {
+    let steps = json!([{"type": "forEach", "selector": "li", "max": 2, "steps": [{"type": "key", "key": "tab"}]}]);
+    let run = |items| { let (_, o) = go(&Fake { items, ..Fake::default() }, steps.clone()); Value::from(o.stats) };
+    let s = run(5);
+    assert_eq!((&s["1"]["turns"], &s["1"]["hitMax"], &s["1.1"]["runs"]), (&json!(2), &json!(1), &json!(2)));
+    let said = |s: &Value, c: Value| lint::findings(&steps, s, &c).iter().map(|f| f["finding"].as_str().unwrap().to_string()).collect::<String>();
+    assert!(said(&s, json!([])).contains("sınırında"));
+    assert!(said(&run(0), json!([])).contains("hiç tur dönmedi"));
+    assert!(said(&s, json!([{"name": "a", "rows": 3, "empty": 0}, {"name": "b", "rows": 2, "empty": 1}])).contains("kaymış"));
 }

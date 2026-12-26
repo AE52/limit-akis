@@ -26,6 +26,12 @@
     el.setAttribute(MARK, "");
     return document.visibilityState === "hidden" ? "hidden" : true;
   };
+  // Hedef bulunamadığında: sayfa metni vermeden neden bulunamadığı.
+  const diag = (chain, s, t, field) => {
+    const root = inside(chain), hits = !root ? [] : t ? [...root.querySelectorAll("*")].filter((e) => (!field || e.matches(FIELDS)) && names(e).some((n) => n.includes(low(t).trim()))) : [...root.querySelectorAll(s || "*")];
+    const target = s != null || t ? { item: !!root, matches: hits.length, visible: hits.filter(seen).length } : {};
+    return { ...target, page: outline(true), frames: document.querySelectorAll("iframe").length, host: location.host };
+  };
   const focus = () => { const e = document.querySelector(`[${MARK}]`); e?.focus(); return !!e; };
   const cond = (chain, kind, v) => {
     if (kind === "exists" || kind === "missing") return (count(chain, v) > 0) === (kind === "exists");
@@ -88,9 +94,15 @@
     return out;
   };
   // Sayfanın iskeleti: seçiciler ve etiketler. Alan değerleri yok; listelerden yalnız ilk öğe, sayılar 0'lanmış.
-  const outline = () => {
+  // safe: hiçbir metin yok, yalnız etiketler, seçiciler, sayılar.
+  const outline = (safe) => {
     const say = (e) => label(e).replace(/\S+@\S+/g, "…").replace(/\d/g, "0"), ACT = "a[href],button,input:not([type=hidden]),textarea,select,[role=button],[role=tab]";
-    const line = (e, s) => `${s}  (${e.tagName.toLowerCase()}${e.type ? " " + e.type : ""}) "${e.matches("input,textarea,select") ? (names(e)[0] ?? "").slice(0, 40) : say(e)}"`;
+    const code = (e) => {
+      if (steady(e.id)) return "#" + CSS.escape(e.id);
+      for (const a of ["data-testid", "data-test", "name"]) { const v = e.getAttribute(a), s = `${e.tagName.toLowerCase()}[${a}=${JSON.stringify(v)}]`; if (v && !/\d{3,}|@|\s/.test(v) && one(s)) return s; }
+      return path(e);
+    };
+    const line = (e, s) => safe ? `${s}  (${e.tagName.toLowerCase()}${e.type ? " " + e.type : ""}${e.children.length || e.matches("input,textarea,select") ? "" : text(e) ? ", metinli" : ", boş"}${e.disabled ? ", devre dışı" : ""})` : `${s}  (${e.tagName.toLowerCase()}${e.type ? " " + e.type : ""}) "${e.matches("input,textarea,select") ? (names(e)[0] ?? "").slice(0, 40) : say(e)}"`;
     const lists = [];
     for (const p of document.querySelectorAll("body *")) {
       if (lists.length >= 12 || lists.some((l) => l.parent.contains(p))) continue;
@@ -108,8 +120,8 @@
       }
     }
     out.push("DÜĞMELER, BAĞLANTILAR, ALANLAR:");
-    out.push(...all(document, ACT + ",h1,h2").filter((e) => !lists.some((l) => l.parent.contains(e))).slice(0, 80).map((e) => line(e, unique(e))));
+    out.push(...all(document, ACT + ",h1,h2").filter((e) => !lists.some((l) => l.parent.contains(e))).slice(0, safe ? 40 : 80).map((e) => line(e, safe ? code(e) : unique(e))));
     return out.join("\n");
   };
-  return { count, outline, mark, focus, cond, pick };
+  return { count, outline, diag, mark, focus, cond, pick };
 })()

@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use crate::bridge::Bridge;
-use crate::engine::{Host, run_flow};
+use crate::edit;
+use crate::engine::{Host, Outcome, run_flow};
 use crate::flow::Flow;
 use crate::store;
 
@@ -24,7 +25,7 @@ fn notify(text: &str) {
 }
 
 fn approve(text: &str) -> bool {
-    osa("on run a\nset r to display dialog (item 1 of a) with title \"Limit Akış\" buttons {\"Vazgeç\", \"Devam\"} default button \"Devam\" giving up after 600\nif gave up of r then return \"\"\nreturn button returned of r\nend run", text) == "Devam"
+    osa("on run a\nactivate\nset r to display dialog (item 1 of a) with title \"Limit Akış\" buttons {\"Vazgeç\", \"Devam\"} default button \"Devam\" giving up after 600\nif gave up of r then return \"\"\nreturn button returned of r\nend run", text) == "Devam"
 }
 
 struct Live<'a> {
@@ -66,6 +67,8 @@ pub fn detach(args: &[&str]) -> io::Result<()> {
 /// Akışı ne başlattı.
 pub enum Why<'a> {
     Manual(&'a str),
+    /// MCP'ye bağlı yapay zekâ.
+    Agent(&'a str),
     Limit,
     Event(&'a str),
     Clock,
@@ -76,7 +79,7 @@ impl Why<'_> {
         let last = |file| Ok::<_, io::Error>(store::read(file, json!({}))?[&f.id].as_u64().unwrap_or(0));
         let rested = |last| store::now().saturating_sub(last) >= f.cooldown_min * 60_000;
         Ok(match self {
-            Why::Manual(id) => *id == f.id,
+            Why::Manual(id) | Why::Agent(id) => *id == f.id,
             Why::Limit => f.enabled && rested(last("triggered.json")?),
             Why::Event(name) => !name.is_empty() && *name == f.event && rested(last("triggered.json")?),
             Why::Clock => f.scheduled() && clock_due(f, last("clock.json")?, store::now()),
@@ -84,14 +87,16 @@ impl Why<'_> {
     }
 
     fn accepted(&self, f: &Flow) -> io::Result<bool> {
+        let ask = |why: &str| !f.confirm || approve(&format!("{why} Akış çalışsın mı?\n\n{}", f.name));
         let (file, why) = match self {
+            Why::Agent(_) => return Ok(ask("Bir yapay zekâ bu akışı çalıştırmak istiyor.")),
             Why::Manual(_) => return Ok(true),
             Why::Limit => ("triggered.json", "Claude Code limiti doldu."),
             Why::Event(_) => ("triggered.json", "Beklenen olay geldi."),
             Why::Clock => ("clock.json", "Akışın zamanı geldi."),
         };
-        store::update(file, json!({}), |v| v[&f.id] = store::now().into())?;
-        Ok(!f.confirm || approve(&format!("{why} Akış çalışsın mı?\n\n{}", f.name)))
+        store::update(file, json!({}), |v| Ok(v[&f.id] = store::now().into()))?;
+        Ok(ask(why))
     }
 }
 
@@ -131,24 +136,37 @@ pub fn execute(why: Why) -> Result<(), Box<dyn Error>> {
         if store::stop_asked() {
             break;
         }
-        if !why.wants(&f)? || !why.accepted(&f)? {
+        if !why.wants(&f)? {
+            continue;
+        }
+        store::write("status.json", &json!({"flow": f.id, "step": "onay", "actions": 0}))?;
+        if !why.accepted(&f)? {
+            if let Why::Agent(_) = why {
+                record(&f, &Outcome { step: "0".into(), code: "declined", ..Outcome::default() })?;
+            }
             continue;
         }
         let o = run_flow(&Bridge { profile: f.profile.clone() }, &Live { flow: &f.id, wrote: Cell::new(None) }, &f);
         if !o.out.is_empty() {
-            store::update("results.json", json!({}), |v| v[&f.id] = o.out.clone().into())?;
+            store::update("results.json", json!({}), |v| Ok(v[&f.id] = o.out.clone().into()))?;
         }
-        // Kayda adım değeri ya da sayfa metni yazılmaz.
-        let run = json!({"flow": f.id, "at": store::now(), "ok": o.ok, "step": o.step, "code": o.code, "actions": o.actions, "skipped": o.skipped, "capped": o.capped});
-        store::update("runs.json", json!([]), |v| {
-            if let Value::Array(a) = v {
-                a.insert(0, run);
-                a.truncate(100);
-            }
-        })?;
+        record(&f, &o)?;
         notify(&if o.ok { format!("{}: tamamlandı", f.name) } else { format!("{}: {}. adımda durdu ({})", f.name, o.step, o.code) });
     }
     Ok(())
+}
+
+/// Kayda adım değeri ya da sayfa metni yazılmaz.
+fn record(f: &Flow, o: &Outcome) -> io::Result<()> {
+    let run = json!({"flow": f.id, "at": store::now(), "ok": o.ok, "step": o.step, "code": o.code, "actions": o.actions, "skipped": o.skipped, "capped": o.capped,
+        "seen": o.seen, "errors": o.errors, "trace": o.trace, "stats": o.stats, "steps": edit::hash(&f.steps)});
+    store::update("runs.json", json!([]), |v| {
+        if let Value::Array(a) = v {
+            a.insert(0, run);
+            a.truncate(100);
+        }
+        Ok(())
+    })
 }
 
 /// StopFailure girdisi: geçici sunucu yoğunluğu da rate_limit sayılır, onu ele.

@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::error::Error;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::{Map, Value, json};
@@ -39,8 +39,9 @@ fn settings_files() -> BTreeSet<PathBuf> {
 
 /// Zamanlı akış varken dakikada bir bakan LaunchAgent; yoksa kaldırılır.
 pub fn clock(on: bool) -> Result<(), Box<dyn Error>> {
-    let test = std::env::var_os("LIMIT_AKIS_DIR").is_some();
-    let label = if test { "dev.limit-akis.saat-test" } else { "dev.limit-akis.saat" };
+    // Başka veri klasörü (test) ayrı zamanlayıcıdır.
+    let other = std::env::var_os("LIMIT_AKIS_DIR").and_then(|_| Some(format!(".{}", root().file_name()?.display())));
+    let label = format!("dev.limit-akis.saat{}", other.unwrap_or_default());
     let file = home().join("Library/LaunchAgents").join(format!("{label}.plist"));
     let bin = Some(root().join("bin/limit-akis")).filter(|b| b.exists()).map_or_else(std::env::current_exe, Ok)?;
     let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;");
@@ -78,6 +79,25 @@ pub fn clock(on: bool) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// MCP sunucusunu Claude Code'a kendi komutuyla kaydeder; her hesap profilinin kaydı ayrıdır.
+fn register(on: bool, bin: &Path) {
+    let default = fs::canonicalize(home().join(".claude")).ok();
+    for dir in settings_files().iter().filter_map(|f| f.parent()) {
+        let claude = |args: &[&str]| {
+            let mut c = Command::new("claude");
+            c.args(args).current_dir(home()).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+            // Varsayılan profilde değişken verilmez: kaydı ~/.claude.json'dadır.
+            if Some(dir) == default.as_deref() { c.env_remove("CLAUDE_CONFIG_DIR") } else { c.env("CLAUDE_CONFIG_DIR", dir) };
+            c.status().is_ok_and(|s| s.success())
+        };
+        claude(&["mcp", "remove", "-s", "user", "limit-akis"]);
+        if on {
+            let ok = claude(&["mcp", "add", "-s", "user", "limit-akis", "--", &bin.display().to_string(), "mcp"]);
+            println!("MCP {}: {}", if ok { "eklendi" } else { "EKLENEMEDİ" }, dir.display());
+        }
+    }
+}
+
 pub fn install(on: bool) -> Result<(), Box<dyn Error>> {
     let bin = root().join("bin/limit-akis");
     if on {
@@ -107,6 +127,7 @@ pub fn install(on: bool) -> Result<(), Box<dyn Error>> {
         fs::rename(&tmp, &f)?;
         println!("{}: {}", if on { "Hook eklendi" } else { "Hook kaldırıldı" }, f.display());
     }
+    register(on, &bin);
     clock(on && store::flows()?.iter().any(Flow::scheduled))?;
     if on {
         println!("Panel: {} panel", bin.display());

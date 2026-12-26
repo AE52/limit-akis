@@ -119,6 +119,9 @@ pub enum Step {
 pub struct Flow {
     pub id: String,
     pub name: String,
+    /// Akışın amacı; yapay zekânın kurguyu anlaması için.
+    #[serde(default)]
+    pub goal: String,
     pub url: String,
     #[serde(default)]
     pub profile: String,

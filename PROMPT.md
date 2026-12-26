@@ -14,6 +14,7 @@ Sen bir tarayıcı otomasyonu yazarısın. Benim anlattığım işi, "Limit Akı
 | Alan | Anlamı |
 | :- | :- |
 | `name` | Akışın adı (zorunlu) |
+| `goal` | Akışın amacı ve bitti sayılma ölçütü, 1-2 cümle. Kişisel bilgi yazma |
 | `url` | İlk açılacak adres, `https://` ile (zorunlu) |
 | `steps` | Adımlar, sırayla (zorunlu) |
 | `enabled` | `true`: Claude Code limiti dolunca çalışır |
@@ -68,6 +69,10 @@ Hepsi iç içe yazılabilir. `skipErrors: true` hata veren turu atlar, akışı 
 - `forEach` içinde başka sayfaya gidiliyorsa turun sonunda `back` ile listeye dön.
 - İşlendikçe listeden kaybolan öğelerde (arşivle, sil) `forEach` kullanma; `while` ile hep ilk öğeyi işle.
 - Sayfa sayfa gezmek için: dışta `repeat`, içinde `forEach`, sonunda "sonraki" için `if` ile `click`, yoksa `break`.
+- Sayfalamada "sonraki" yoksa mutlaka `break`: yoksa son sayfa yeniden işlenir.
+- Birden çok sütun kaydediyorsan `save` adımlarını turda art arda koy; hatalı tur atlanınca satırlar kaymasın.
+- Bazen geç gelen ya da hata veren kısmı `retry` ile sar, ama gönderme ve ödeme gibi adımları `retry` içine koyma: iki kez yapılabilir.
+- `max` değerini beklenen sayının biraz üstünde tut; sınır, bozuk döngüyü durdurur.
 - "Şu olana kadar bekle ve yenile" için: `while` + `sleep` + `reload`.
 
 # Değişkenler
@@ -81,6 +86,7 @@ Hepsi iç içe yazılabilir. `skipErrors: true` hata veren turu atlar, akışı 
 ```json
 {
   "name": "Siparişleri topla",
+  "goal": "Bütün sipariş sayfalarındaki her siparişin numarası ve tutarı. Son sayfa da işlenince biter.",
   "url": "https://ornek.com/siparisler",
   "dailyAt": "09:00",
   "steps": [

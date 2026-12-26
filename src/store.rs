@@ -46,13 +46,12 @@ pub fn flows() -> io::Result<Vec<Flow>> {
     Ok(serde_json::from_value(read("flows.json", json!([]))?)?)
 }
 
-pub fn save_flows(v: &[Flow]) -> io::Result<()> {
-    write("flows.json", &serde_json::to_value(v)?)
-}
-
-pub fn update(name: &str, empty: Value, change: impl FnOnce(&mut Value)) -> io::Result<()> {
+/// Oku-değiştir-yaz; panel, MCP ve çalışan akış aynı anda yazabildiği için kilitlidir.
+pub fn update(name: &str, empty: Value, change: impl FnOnce(&mut Value) -> io::Result<()>) -> io::Result<()> {
+    let guard = OpenOptions::new().write(true).create(true).truncate(false).mode(0o600).open(data()?.join("yaz"))?;
+    guard.lock()?;
     let mut v = read(name, empty)?;
-    change(&mut v);
+    change(&mut v)?;
     write(name, &v)
 }
 

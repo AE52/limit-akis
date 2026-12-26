@@ -22,6 +22,7 @@ cargo run --release -- kur
 | :- | :- |
 | `limit-akis panel` | Paneli açar |
 | `limit-akis prompt` | Yapay zekâya verilecek promptu yazar (`\| pbcopy` ile kopyala) |
+| `limit-akis mcp` | Yerel yapay zekâ araçları için MCP sunucusu (stdio) |
 | `limit-akis olay AD` | Olay adı `AD` olan akışları başlatır |
 | `limit-akis dur` | Çalışan akışı durdurur |
 | `limit-akis kur` / `kaldir` | Hook'u ekler / kaldırır |
@@ -54,6 +55,27 @@ Paneldeki **Yapay zekâya yazdır** bölümünde işi anlat, promptu kopyala, Ch
 - "Açık sayfanın yapısını da ekle" (kayıt sırasında) seçicileri, düğme adlarını ve listelerin ilk öğesini ekler. Rakamlar ve e-postalar silinir ama sayfadaki adlar kalabilir; göndermeden önce bak.
 - İçe aktarılan akış, tetikleyicisi olsa bile önce sana sorar.
 
+### MCP
+
+`kur`, sunucuyu Claude Code'a kendisi ekler. Başka bir yerel araçta (Claude Desktop, Cursor…):
+
+```json
+{"mcpServers": {"limit-akis": {"command": "/Users/ADIN/.limit-akis/bin/limit-akis", "args": ["mcp"]}}}
+```
+
+Sunucu yalnız bu Mac'teki programlarla çalışır; tarayıcıdaki sohbetler bağlanamaz, onlar için promptu ve **Kurguyu ve raporu yapay zekâ için kopyala** düğmesini kullan.
+
+Araçlar: `format_guide`, `list_flows`, `get_flow`, `save_flow`, `run_flow`, `run_report`, `stop`. Akış silme yalnız paneldedir.
+
+| Yapay zekâ görür | Görmez |
+| :- | :- |
+| Akışın amacı, bütün adımları, seçiciler, adresler, aranan yazılar | Yazdığın değerler ve listeler (`[[gizli:1]]`) |
+| Hatanın yolu, nedeni, kaç öğenin eşleştiği | Siteden kaydedilen metinler (yalnız sütun adı ve satır sayısı) |
+| Hata anındaki sayfanın iskeleti: etiketler, seçiciler, site adı | O sayfadaki hiçbir yazı, ekran görüntüsü |
+| Döngülerin tur sayıları, adım süreleri, bulgular | Chrome profilin |
+
+Kurgu uyarıları çalıştırmadan verilir: eksik "geri dön", koşulu hiç değişmeyen döngü, son sayfayı yeniden işleyen sayfalama, onaysız ya da iki kez yapılabilecek gönderme, kayan sütunlar, kırılgan seçiciler. Yapay zekânın değiştirdiği akış, sen panelde kapatana kadar her çalışmadan önce Mac'te sana sorar.
+
 ### Döngüler
 
 Hepsi iç içe kullanılabilir.
@@ -79,7 +101,7 @@ Hata yeri `1[2].3` gibi yazılır: 1. adımdaki döngünün 2. turunda 3. adım.
 ## Gizlilik ve güvenlik
 
 - Akışlar ve kaydedilen metinler `~/.limit-akis/data` içindedir (yalnız senin kullanıcın okuyabilir, **şifreli değildir**). Akışa şifre yazma; siteye Chrome'da önceden giriş yap.
-- Ekran görüntüleri diske yazılmaz. Çalışma kaydında yalnız adım yolu ve hata kodu bulunur.
+- Ekran görüntüleri diske yazılmaz. Çalışma kaydında adım yolları, hata kodları, sayılar ve hata anındaki sayfanın metinsiz iskeleti bulunur.
 - Panel yalnız `127.0.0.1`'i dinler ve her açılışta yeni bir anahtar ister.
 - Otomatik tetikler varsayılan olarak önce sorar. Limit ve olay aynı akışı en fazla saatte bir çalıştırır (değiştirilebilir).
 

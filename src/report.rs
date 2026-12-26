@@ -1,0 +1,86 @@
+//! Bir çalışmanın yapay zekâya anlatımı: ne yapıldı, nerede ve neden durdu. Yazılan değer ve sayfa metni yok.
+
+use std::io;
+
+use serde_json::{Value, json};
+
+use crate::flow::Flow;
+use crate::{edit, lint, store};
+
+/// Hatanın anlamı ve düzeltme yolu.
+pub fn explain(code: &str) -> &'static str {
+    match code {
+        "element_not_found" => "Hedef öğe 20 saniye içinde görünür halde bulunamadı. seen.matches 0 ise seçici ya da yazı yanlış veya başka sayfadayız (seen.host); matches var ama visible 0 ise öğe gizli: önce menüyü açan ya da kaydıran adım gerekir. seen.item false ise forEach öğesi artık sayfada yok: turun sonunda back eksik olabilir. seen.page hata anındaki sayfanın metinsiz iskeletidir: doğru seçiciyi oradan bul. seen.frames > 0 ise öğe bir iframe içinde olabilir; bunlar seçiciyle bulunamaz.",
+        "timeout" => "waitText'in beklediği metin 45 saniyede görünmedi ya da sayfa yüklenmedi. Metnin sayfadakiyle aynı olduğunu ve önceki adımın gerçekten işlediğini kontrol et.",
+        "step_failed" => "Tarayıcı adımı uygulayamadı: geçersiz CSS seçici, bilinmeyen tuş ya da sayfa hatası.",
+        "tab_closed" => "Akışın sekmesi çalışırken kapandı.",
+        "cancelled" => "Kullanıcı durdurdu. Akışta hata yok.",
+        "declined" => "Kullanıcı onay vermedi ya da 10 dakika yanıtlamadı. Akışta hata yok; kendiliğinden yeniden deneme.",
+        "step_limit" => "100.000 işlem sınırı aşıldı: bir döngü bitmiyor. max değerini ve bitiş koşulunu kontrol et.",
+        "no_item" => "item:true bir forEach döngüsünün dışında kullanılmış.",
+        "unknown_var" => "{{…}} içindeki ad o noktada tanımlı değil: save adımı daha önce çalışmamış ya da adı farklı.",
+        "needs_value" => "Akışta DOLDUR: ya da [[gizli:N]] kalmış. Kullanıcı bu değerleri panelde doldurmalı; değeri sen isteme.",
+        "blocked_site" => "Kullanıcı bu siteyi eklentide engellemiş.",
+        "chrome_not_connected" | "chrome_disconnected" | "stopped" => "Chrome kapalı ya da Rustca Chrome Köprüsü eklentisi kapalı/bağlı değil. Kullanıcı açmalı; akışta hata yok.",
+        _ => "Bilinmeyen hata.",
+    }
+}
+
+fn with_step(e: &Value, steps: &Value) -> Value {
+    let path = e["step"].as_str().unwrap_or_default();
+    json!({"path": path, "code": e["code"], "meaning": explain(e["code"].as_str().unwrap_or_default()), "step": edit::at(steps, path), "seen": e["seen"]})
+}
+
+/// Kaydedilen sütunların yalnız adı ve doluluğu.
+fn columns(id: &str) -> io::Result<Value> {
+    let all = store::read("results.json", json!({}))?;
+    Ok(all[id].as_object().into_iter().flatten().map(|(k, v)| {
+        let cells = v.as_array().map_or(std::slice::from_ref(v), Vec::as_slice);
+        json!({"name": k, "rows": cells.len(), "empty": cells.iter().filter(|c| *c == "").count()})
+    }).collect())
+}
+
+/// Akışın kurgusu: gizlenmiş adımlar, düz anlatım ve kurgu uyarıları.
+pub fn plan(f: &Flow) -> Value {
+    let flow = edit::masked(f);
+    json!({"outline": lint::outline(&flow["steps"]), "warnings": lint::warnings(&flow["steps"]), "flow": flow})
+}
+
+pub fn runs_of(id: &str) -> io::Result<Vec<Value>> {
+    Ok(store::read("runs.json", json!([]))?.as_array().into_iter().flatten().filter(|r| r["flow"] == id).cloned().collect())
+}
+
+pub fn of(f: &Flow, nth: usize) -> io::Result<Value> {
+    let Some(r) = runs_of(&f.id)?.into_iter().nth(nth) else { return Ok(json!({"flow": f.name, "status": "Bu akış hiç çalışmadı."})) };
+    let steps = edit::masked(f)["steps"].take();
+    let path_type = |t: &Value| json!({"path": t["step"], "type": edit::at(&steps, t["step"].as_str().unwrap_or_default()).map(|s| &s["type"]), "ms": t["ms"], "error": t["code"]});
+    let mut out = json!({
+        "flow": f.name,
+        "goal": f.goal,
+        "id": f.id,
+        "minutesAgo": store::now().saturating_sub(r["at"].as_u64().unwrap_or_default()) / 60_000,
+        "ok": r["ok"],
+        "actions": r["actions"],
+        "skippedTurns": r["skipped"],
+        "loopHitMax": r["capped"],
+        "pathFormat": "1[2].3: 1. adımdaki döngünün 2. turunda 3. adım. Adımlar 1'den sayılır.",
+        "lastSteps": r["trace"].as_array().into_iter().flatten().map(path_type).collect::<Vec<_>>(),
+    });
+    if r["ok"] != true {
+        out["error"] = with_step(&r, &steps);
+    }
+    if let Some(e) = r["errors"].as_array().filter(|e| !e.is_empty()) {
+        out["recoveredErrors"] = e.iter().map(|e| with_step(e, &steps)).collect();
+    }
+    let columns = if nth == 0 { columns(&f.id)? } else { json!([]) };
+    let same = r["steps"] == edit::hash(&f.steps);
+    if same {
+        out["findings"] = lint::findings(&steps, &r["stats"], &columns).into();
+    }
+    out["stepStats"] = r["stats"].clone();
+    out["savedColumns"] = columns;
+    if r["steps"].is_string() && !same {
+        out["note"] = json!("Akışın adımları bu çalışmadan sonra değişti; yollar eski haline göredir.");
+    }
+    Ok(out)
+}

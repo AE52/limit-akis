@@ -9,7 +9,7 @@ use tiny_http::{Header, Method, Request, Response, Server};
 use crate::bridge::{Bridge, Browser, code_of};
 use crate::engine::{End, Engine, Host};
 use crate::flow::{Flow, Step};
-use crate::{import, install, run, store};
+use crate::{edit, import, report, run, store};
 
 const PANEL: &str = include_str!("panel.html");
 const MAX_BODY: u64 = 8 << 20;
@@ -80,6 +80,7 @@ impl Panel {
 
 fn api(name: &str, mut b: Value) -> Result<Value, &'static str> {
     let disk = |_| "storage";
+    let fault = |e| match e { edit::Fault::Disk => "storage", edit::Fault::Clock => "clock" };
     let chrome = |e: String| code_of(&e);
     let bridge = Bridge { profile: b["profile"].as_str().unwrap_or_default().into() };
     let tab = b["tab"].as_i64().unwrap_or(-1);
@@ -95,18 +96,19 @@ fn api(name: &str, mut b: Value) -> Result<Value, &'static str> {
             r["profiles"].as_array().into_iter().flatten().filter(|p| p["connected"] == true)
                 .map(|p| json!({"id": p["install"], "name": p["name"], "email": p["email"]})).collect()
         }
-        "save" => {
-            let flows: Vec<Flow> = serde_json::from_value(b["flows"].take()).map_err(|_| "bad_request")?;
-            // Yeni kurulan zaman şimdiden sayılır: saati geçmiş akış hemen başlamasın.
-            let old = store::flows().map_err(disk)?;
-            let same = |f: &Flow| old.iter().any(|o| o.id == f.id && (o.every_min, &o.daily_at) == (f.every_min, &f.daily_at));
-            let fresh: Vec<_> = flows.iter().filter(|f| f.scheduled() && !same(f)).collect();
-            if !fresh.is_empty() {
-                store::update("clock.json", json!({}), |v| fresh.iter().for_each(|f| v[&f.id] = store::now().into())).map_err(disk)?;
-            }
-            store::save_flows(&flows).map_err(disk)?;
-            install::clock(flows.iter().any(Flow::scheduled)).map_err(|_| "clock")?;
+        "put" => {
+            let f: Flow = serde_json::from_value(b["flow"].take()).map_err(|_| "bad_request")?;
+            edit::put(f).map_err(fault)?;
             json!({})
+        }
+        "remove" => {
+            edit::remove(b["id"].as_str().ok_or("bad_request")?).map_err(fault)?;
+            json!({})
+        }
+        // Bağlı MCP'si olmayan yapay zekâya elle verilecek hata raporu.
+        "report" => {
+            let f = store::flows().map_err(disk)?.into_iter().find(|f| b["id"] == f.id.as_str()).ok_or("bad_request")?;
+            json!({"plan": report::plan(&f), "report": report::of(&f, 0).map_err(disk)?})
         }
         "run" => {
             if store::running() {

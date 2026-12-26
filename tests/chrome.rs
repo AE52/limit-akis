@@ -170,7 +170,8 @@ fn ai_written_flow_imports_and_runs_by_event_and_clock() {
     wait_runs(&dir, 2);
     p.js("$('everyMin').value=1,$('everyMin').onchange(),1");
     p.idle();
-    let plist = PathBuf::from(std::env::var("HOME").unwrap()).join("Library/LaunchAgents/dev.limit-akis.saat-test.plist");
+    let label = format!("dev.limit-akis.saat.{}", dir.file_name().unwrap().display());
+    let plist = PathBuf::from(std::env::var("HOME").unwrap()).join(format!("Library/LaunchAgents/{label}.plist"));
     let end = Instant::now() + Duration::from_secs(5);
     while !plist.exists() { assert!(Instant::now() < end, "zamanlayıcı kurulmadı"); sleep(Duration::from_millis(100)) }
     sleep(Duration::from_secs(1));
@@ -178,7 +179,7 @@ fn ai_written_flow_imports_and_runs_by_event_and_clock() {
     // Dakikayı beklemek yerine son çalışmayı geriye al ve launchd'yi dürt.
     std::fs::write(dir.join("data/clock.json"), "{}").unwrap();
     let uid = Command::new("/usr/bin/id").arg("-u").output().unwrap();
-    let job = format!("gui/{}/dev.limit-akis.saat-test", String::from_utf8_lossy(&uid.stdout).trim());
+    let job = format!("gui/{}/{label}", String::from_utf8_lossy(&uid.stdout).trim());
     assert!(Command::new("/bin/launchctl").args(["kickstart", &job]).status().unwrap().success());
     wait_runs(&dir, 3);
     p.js("$('everyMin').value=0,$('everyMin').onchange(),1");
@@ -271,6 +272,94 @@ fn panel_records_and_runs_loops() {
     c.wait().unwrap();
     assert_eq!(last("u")[0]["code"], "cancelled");
     // Durdurulan akışın açık bırakılan sekmesi.
+    for t in p.b.call("tabs", json!({})).unwrap()["tabs"].as_array().unwrap() {
+        if t["url"].as_str().is_some_and(|u| u.starts_with(&base)) {
+            let _ = p.b.call("close", json!({"tab": t["tab"]}));
+        }
+    }
+    drop(p);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+struct Mcp { child: Child, out: BufReader<std::process::ChildStdout>, n: u32 }
+
+impl Mcp {
+    fn call(&mut self, tool: &str, args: Value) -> (bool, String) {
+        self.n += 1;
+        let m = json!({"jsonrpc": "2.0", "id": self.n, "method": "tools/call", "params": {"name": tool, "arguments": args}});
+        writeln!(self.child.stdin.as_mut().unwrap(), "{m}").unwrap();
+        let mut line = String::new();
+        self.out.read_line(&mut line).unwrap();
+        let r: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(r["id"], self.n);
+        (r["result"]["isError"] == false, r["result"]["content"][0]["text"].as_str().unwrap().into())
+    }
+    fn json(&mut self, tool: &str, args: Value) -> Value {
+        let (ok, text) = self.call(tool, args);
+        assert!(ok, "{tool}: {text}");
+        serde_json::from_str(&text).unwrap()
+    }
+}
+
+/// Yapay zekânın döngüsü: yaz, çalıştır, hatayı oku, düzelt. Panel o sırada açık.
+#[test]
+#[ignore = "açık Chrome ve Rustca Chrome Köprüsü ister"]
+fn mcp_agent_writes_reads_the_error_and_fixes() {
+    let asked = Arc::new(Mutex::new(vec![]));
+    let base = site(asked.clone());
+    let (p, dir) = start("mcp");
+    let mut child = command(&dir).arg("mcp").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let out = BufReader::new(child.stdout.take().unwrap());
+    let mut m = Mcp { child, out, n: 0 };
+    let steps = |link: &str| json!([
+        {"type": "type", "text": "Arama", "value": "DOLDUR: aranacak kelime", "submit": true}, {"type": "back"},
+        {"type": "forEach", "selector": "tbody tr", "steps": [{"type": "save", "selector": "td", "item": true, "name": "ad"}, {"type": "click", "text": link, "item": true}, {"type": "back"}]}]);
+
+    let (ok, e) = m.call("save_flow", json!({"flow": {"name": "Ajan", "url": base, "steps": [{"type": "click"}]}}));
+    assert!(!ok && e.contains("steps[0]: text ya da selector gerekli"), "{e}");
+    let id = m.json("save_flow", json!({"flow": {"name": "Ajan", "url": base, "steps": steps("Detay")}}))["id"].clone();
+    assert_eq!(m.json("run_flow", json!({"id": id}))["error"]["code"], "needs_value");
+
+    // Akış açık panelde kendiliğinden belirir; değeri ve onay seçimini kullanıcı orada verir.
+    p.until("S.flows.length===1");
+    p.press("$('list').firstChild");
+    p.js("cur.steps[0].value='GIZLIDEGER',cur.confirm=false,save(),1");
+    sleep(Duration::from_secs(1));
+    let seen = m.json("get_flow", json!({"id": id}));
+    assert_eq!(seen["flow"]["steps"][0]["value"], "[[gizli:1]]");
+
+    // "Detay" yazan bağlantı yok: rapor yeri, adımı ve eşleşme sayısını söyler.
+    let mut r = m.json("run_flow", json!({"id": id}));
+    let end = Instant::now() + Duration::from_secs(40);
+    while r["status"] == "running" { assert!(Instant::now() < end); sleep(Duration::from_secs(1)); r = m.json("run_report", json!({"id": id})) }
+    let e = &r["error"];
+    assert_eq!((&e["path"], &e["code"], &e["step"]["text"], &e["seen"]["matches"], &e["seen"]["item"]), (&json!("3[1].2"), &json!("element_not_found"), &json!("Detay"), &json!(0), &json!(true)), "{r:#}");
+    p.until("!$('rep').hidden");
+    p.shot("hata.png");
+
+    let page = e["seen"]["page"].as_str().unwrap();
+    assert!(page.contains("tbody > tr  ×2") && page.contains("td:nth-of-type(2) > a") && page.contains(r#"input[name="q"]"#), "{page}");
+    assert!(seen["outline"].as_str().unwrap().contains("3 DÖNGÜ her `tbody tr`"), "{}", seen["outline"]);
+
+    let mut fixed = seen["flow"]["steps"].clone();
+    fixed[2]["steps"][1]["text"] = json!("Ayrıntı");
+    m.json("save_flow", json!({"id": id, "flow": {"steps": fixed}}));
+    p.until("cur.steps[2].steps[1].text==='Ayrıntı'");
+    assert_eq!(p.js("[cur.steps[0].value,cur.confirm]"), json!(["GIZLIDEGER", true]), "değer korunur, onay geri gelir");
+    p.js("cur.confirm=false,save(),1");
+    sleep(Duration::from_secs(1));
+    let mut r = m.json("run_flow", json!({"id": id}));
+    while r["status"] == "running" { sleep(Duration::from_secs(1)); r = m.json("run_report", json!({"id": id})) }
+    assert_eq!((&r["ok"], &r["findings"], &r["stepStats"]["3"]["turns"], &r["savedColumns"]), (&json!(true), &json!([]), &json!(2), &json!([{"name": "ad", "rows": 2, "empty": 0}])), "{r:#}");
+    assert_eq!(*asked.lock().unwrap(), ["GIZLIDEGER", "GIZLIDEGER"]);
+
+    // Yapay zekâya giden hiçbir yanıtta yazılan değer ya da sayfadan alınan metin yok.
+    for (tool, args) in [("list_flows", json!({})), ("get_flow", json!({"id": id})), ("run_report", json!({"id": id})), ("run_report", json!({"id": id, "back": 1}))] {
+        let (_, t) = m.call(tool, args);
+        assert!(!t.contains("GIZLIDEGER") && !t.contains("Ürün") && !t.contains("Sonraki sayfa"), "{tool}: {t}");
+    }
+    drop(m.child.stdin.take());
+    assert!(m.child.wait().unwrap().success(), "stdin kapanınca sunucu biter");
     for t in p.b.call("tabs", json!({})).unwrap()["tabs"].as_array().unwrap() {
         if t["url"].as_str().is_some_and(|u| u.starts_with(&base)) {
             let _ = p.b.call("close", json!({"tab": t["tab"]}));

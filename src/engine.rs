@@ -1,6 +1,7 @@
 //! Adımları ve iç içe döngüleri yürütür. Dışarı verdiği hatalarda yalnız adım yolu ve kod vardır.
 
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{HashMap, VecDeque};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -41,6 +42,14 @@ pub struct Outcome {
     /// Bir döngü, işi bitmeden üst sınırına ulaştı.
     pub capped: bool,
     pub out: Map<String, Value>,
+    /// Bulunamayan hedef için sayfada görülen: eşleşme sayıları ve site adı.
+    pub seen: Value,
+    /// Atlanan ya da yeniden denenen hataların ilk 20'si.
+    pub errors: Vec<Value>,
+    /// Döngü turlarından arındırılmış yola göre: runs, fails, ms; döngülerde turns ve hitMax.
+    pub stats: Map<String, Value>,
+    /// Son 40 adım: yol, süre, hata kodu.
+    pub trace: VecDeque<Value>,
 }
 
 pub struct Engine<'a> {
@@ -51,11 +60,12 @@ pub struct Engine<'a> {
     pub vars: HashMap<String, String>,
     pub patience: Duration,
     pub outcome: Outcome,
+    seen: RefCell<Value>,
 }
 
 impl<'a> Engine<'a> {
     pub fn new(browser: &'a dyn Browser, host: &'a dyn Host, tab: i64) -> Self {
-        Self { browser, host, tab, chain: vec![], vars: HashMap::new(), patience: Duration::from_secs(20), outcome: Outcome::default() }
+        Self { browser, host, tab, chain: vec![], vars: HashMap::new(), patience: Duration::from_secs(20), outcome: Outcome::default(), seen: RefCell::default() }
     }
 
     fn call(&self, method: &str, mut params: Value) -> Result<Value, End> {
@@ -126,6 +136,7 @@ impl<'a> Engine<'a> {
             Ok(hidden || r == true)
         })?;
         if !found {
+            *self.seen.borrow_mut() = self.js("diag", args).unwrap_or_default();
             return Err(End::Fail("element_not_found"));
         }
         if hidden {
@@ -170,6 +181,7 @@ impl<'a> Engine<'a> {
             let path = format!("{prefix}{}", i + 1);
             self.outcome.actions += 1;
             self.host.progress(&path, self.outcome.actions);
+            let began = Instant::now();
             let r = if self.host.stopped() {
                 Err(End::Fail("cancelled"))
             } else if self.outcome.actions > MAX_ACTIONS {
@@ -177,8 +189,20 @@ impl<'a> Engine<'a> {
             } else {
                 self.step(s, &path)
             };
-            if let Err(End::Fail(_)) = r && self.outcome.step.is_empty() {
-                self.outcome.step = path; // en içteki adım
+            let code = if let Err(End::Fail(c)) = r { Some(c) } else { None };
+            let ms = began.elapsed().as_millis() as u64;
+            self.count(&path, "runs", 1);
+            self.count(&path, "ms", ms);
+            if code.is_some() {
+                self.count(&path, "fails", 1);
+            }
+            if self.outcome.trace.len() == 40 {
+                self.outcome.trace.pop_front();
+            }
+            self.outcome.trace.push_back(json!({"step": path, "ms": ms, "code": code}));
+            if let Some(c) = code && self.outcome.step.is_empty() {
+                (self.outcome.step, self.outcome.code) = (path, c); // en içteki adım
+                self.outcome.seen = self.seen.take();
             }
             r?;
         }
@@ -187,6 +211,7 @@ impl<'a> Engine<'a> {
 
     /// Döngünün bir turu; false: döngü bitti.
     fn turn(&mut self, steps: &[Step], path: &str, n: usize, skip_errors: bool) -> Result<bool, End> {
+        self.count(path, "turns", 1);
         let outer = self.vars.insert("sira".into(), n.to_string());
         let r = self.steps(steps, &format!("{path}[{n}]."));
         match outer {
@@ -198,10 +223,34 @@ impl<'a> Engine<'a> {
             Err(End::Break) => Ok(false),
             Err(End::Fail(c)) if skip_errors && !fatal(c) => {
                 self.outcome.skipped += 1;
-                self.outcome.step.clear();
+                self.recovered();
                 Ok(true)
             }
             Err(e) => Err(e),
+        }
+    }
+
+    fn count(&mut self, path: &str, key: &str, by: u64) {
+        // "1[2].3" → "1.3"
+        let plain: String = path.split('.').map(|p| p.split('[').next().unwrap_or_default()).collect::<Vec<_>>().join(".");
+        let n = &mut self.outcome.stats.entry(plain).or_insert_with(|| json!({}))[key];
+        *n = (n.as_u64().unwrap_or(0) + by).into();
+    }
+
+    fn cap(&mut self, path: &str) {
+        self.outcome.capped = true;
+        self.count(path, "hitMax", 1);
+    }
+
+    fn recovered(&mut self) {
+        let o = &mut self.outcome;
+        // Sayfa iskeleti yalnız ilk hatada: rapor şişmesin.
+        if let Some(seen) = o.seen.as_object_mut() && !o.errors.is_empty() {
+            seen.remove("page");
+        }
+        let e = json!({"step": std::mem::take(&mut o.step), "code": std::mem::take(&mut o.code), "seen": o.seen.take()});
+        if o.errors.len() < 20 {
+            o.errors.push(e);
         }
     }
 
@@ -216,7 +265,7 @@ impl<'a> Engine<'a> {
                 break;
             }
             if i == max {
-                self.outcome.capped = true;
+                self.cap(path);
                 break;
             }
             self.chain.push((selector.into(), i));
@@ -269,7 +318,11 @@ impl<'a> Engine<'a> {
             Step::WaitText { text } => {
                 let args = json!([[], "text", self.fill(text, false)?]);
                 let found = self.poll(self.patience.max(Duration::from_secs(45)), || Ok(self.js("cond", args.clone())? == true))?;
-                if found { Ok(()) } else { Err(End::Fail("timeout")) }
+                if !found {
+                    *self.seen.borrow_mut() = self.js("diag", json!([[], null, null, false])).unwrap_or_default();
+                    return Err(End::Fail("timeout"));
+                }
+                Ok(())
             }
             Step::Sleep { seconds } => self.rest(secs(*seconds)),
             Step::Scroll { to } => {
@@ -319,7 +372,7 @@ impl<'a> Engine<'a> {
                         break;
                     }
                     if n > *max as usize {
-                        self.outcome.capped = true;
+                        self.cap(path);
                         break;
                     }
                     if !self.turn(steps, path, n, *skip_errors)? {
@@ -333,7 +386,7 @@ impl<'a> Engine<'a> {
                 for n in 1..=times {
                     match self.steps(steps, &format!("{path}[{n}].")) {
                         Err(End::Fail(c)) if n < times && !fatal(c) => {
-                            self.outcome.step.clear();
+                            self.recovered();
                             self.rest(secs(*delay))?;
                         }
                         r => return r,

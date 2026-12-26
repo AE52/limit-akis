@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::process::Command;
 
-use limit_akis::{import, install, run::{self, Why}, server::Panel, store};
+use limit_akis::{import, install, mcp, run::{self, Why}, server::Panel, store};
 
 fn main() {
     if let Err(e) = go() {
@@ -27,15 +27,17 @@ fn go() -> Result<(), Box<dyn Error>> {
         }
         ["tetik"] => run::trigger()?,
         ["olay", name] => run::detach(&["calistir", "--olay", name])?,
+        ["mcp"] => mcp::serve()?,
         ["prompt"] => print!("{}", import::PROMPT),
         ["calistir", "--limit"] => run::execute(Why::Limit)?,
         ["calistir", "--olay", name] => run::execute(Why::Event(name))?,
+        ["calistir", "--ajan", id] => run::execute(Why::Agent(id))?,
         ["calistir", "--saat"] => run::execute(Why::Clock)?,
         ["calistir", id] => run::execute(Why::Manual(id))?,
         ["dur"] => if store::running() { store::ask_stop()? },
         ["kur"] => install::install(true)?,
         ["kaldir"] => install::install(false)?,
-        _ => println!("Kullanım: limit-akis panel | prompt | olay AD | dur | kur | kaldir"),
+        _ => println!("Kullanım: limit-akis panel | mcp | prompt | olay AD | dur | kur | kaldir"),
     }
     Ok(())
 }

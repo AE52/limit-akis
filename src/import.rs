@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 use crate::flow::{Flow, Step};
 
 pub const PROMPT: &str = include_str!("../PROMPT.md");
-const KEYS: [&str; 10] = ["name", "url", "steps", "enabled", "everyMin", "dailyAt", "event", "cooldownMin", "keepTab", "confirm"];
+const KEYS: [&str; 11] = ["name", "goal", "url", "steps", "enabled", "everyMin", "dailyAt", "event", "cooldownMin", "keepTab", "confirm"];
 
 #[derive(Default)]
 struct Check {
