@@ -1,0 +1,154 @@
+use std::error::Error;
+use std::fs::File;
+use std::io::Read;
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use tiny_http::{Header, Method, Request, Response, Server};
+
+use crate::bridge::{Bridge, Browser, code_of};
+use crate::engine::{End, Engine, Host};
+use crate::flow::{Flow, Step};
+use crate::{run, store};
+
+const PANEL: &str = include_str!("panel.html");
+const MAX_BODY: u64 = 8 << 20;
+
+pub struct Panel {
+    server: Server,
+    host: String,
+    token: String,
+}
+
+/// Kayıt sırasında adımlar tek tek uygulanır.
+struct Recording;
+impl Host for Recording {
+    fn stopped(&self) -> bool { false }
+    fn progress(&self, _: &str, _: u64) {}
+    fn approve(&self, _: &str) -> bool { true }
+}
+
+impl Panel {
+    pub fn bind() -> Result<Arc<Self>, Box<dyn Error + Send + Sync>> {
+        let mut key = [0u8; 24];
+        File::open("/dev/urandom")?.read_exact(&mut key)?;
+        let server = Server::http("127.0.0.1:0")?;
+        let host = server.server_addr().to_string();
+        Ok(Arc::new(Self { server, host, token: key.iter().map(|b| format!("{b:02x}")).collect() }))
+    }
+
+    /// Anahtar # sonrasında: sunucuya ve kayıtlara gitmez.
+    pub fn url(&self) -> String {
+        format!("http://{}/#{}", self.host, self.token)
+    }
+
+    pub fn serve(self: &Arc<Self>) {
+        let workers: Vec<_> = (0..4).map(|_| {
+            let me = self.clone();
+            std::thread::spawn(move || while let Ok(r) = me.server.recv() { me.answer(r) })
+        }).collect();
+        for w in workers {
+            let _ = w.join();
+        }
+    }
+
+    fn answer(&self, mut req: Request) {
+        let header = |name: &'static str| req.headers().iter().find(|h| h.field.equiv(name)).map(|h| h.value.as_str().to_string()).unwrap_or_default();
+        // Host denetimi DNS rebinding'e, anahtar başka sitelerden gelen isteklere karşı.
+        let (host_ok, token_ok) = (header("Host") == self.host, header("X-Token") == self.token);
+        let (code, kind, body) = match (req.method(), req.url()) {
+            _ if !host_ok => (403, "text/plain", String::new()),
+            (Method::Get, "/") => (200, "text/html; charset=utf-8", PANEL.to_string()),
+            (Method::Post, url) if token_ok && url.starts_with("/api/") => {
+                let name = url[5..].to_string();
+                let mut body = String::new();
+                let answer = match req.as_reader().take(MAX_BODY).read_to_string(&mut body).ok().and_then(|_| serde_json::from_str(&body).ok()) {
+                    Some(b) => api(&name, b).unwrap_or_else(|code| json!({"error": code})),
+                    None => json!({"error": "bad_request"}),
+                };
+                (200, "application/json", answer.to_string())
+            }
+            _ => (403, "text/plain", String::new()),
+        };
+        let mut r = Response::from_string(body).with_status_code(code);
+        for (k, v) in [("Content-Type", kind), ("Cache-Control", "no-store"), ("Referrer-Policy", "no-referrer"), ("X-Frame-Options", "DENY")] {
+            r.add_header(Header::from_bytes(k, v).expect("geçerli başlık"));
+        }
+        let _ = req.respond(r);
+    }
+}
+
+fn api(name: &str, mut b: Value) -> Result<Value, &'static str> {
+    let disk = |_| "storage";
+    let chrome = |e: String| code_of(&e);
+    let bridge = Bridge { profile: b["profile"].as_str().unwrap_or_default().into() };
+    let tab = b["tab"].as_i64().unwrap_or(-1);
+    Ok(match name {
+        "state" => json!({
+            "flows": store::flows().map_err(disk)?,
+            "runs": store::read("runs.json", json!([])).map_err(disk)?,
+            "results": store::read("results.json", json!({})).map_err(disk)?,
+            "running": if store::running() { store::read("status.json", json!({})).map_err(disk)? } else { Value::Null },
+        }),
+        "profiles" => {
+            let r = bridge.call("profiles", json!({})).map_err(chrome)?;
+            r["profiles"].as_array().into_iter().flatten().filter(|p| p["connected"] == true)
+                .map(|p| json!({"id": p["install"], "name": p["name"], "email": p["email"]})).collect()
+        }
+        "save" => {
+            let flows: Vec<Flow> = serde_json::from_value(b["flows"].take()).map_err(|_| "bad_request")?;
+            store::save_flows(&flows).map_err(disk)?;
+            json!({})
+        }
+        "run" => {
+            if store::running() {
+                return Err("busy");
+            }
+            run::detach(&["calistir", b["id"].as_str().ok_or("bad_request")?]).map_err(disk)?;
+            json!({})
+        }
+        "stop" => {
+            if store::running() {
+                store::ask_stop().map_err(disk)?;
+            }
+            json!({})
+        }
+        "open" => json!({"tab": bridge.call("open", json!({"url": b["url"]})).map_err(chrome)?["tab"]}),
+        // Görüntü yalnız bellekten panele gider, diske yazılmaz.
+        "shot" => {
+            let r = bridge.call("screenshot", json!({"tab": tab, "format": "jpeg", "quality": 80})).map_err(chrome)?;
+            json!({"jpeg": r["jpeg"], "w": r["viewW"], "h": r["viewH"]})
+        }
+        "pick" => {
+            let js = format!("{}.pick({},{},{})", include_str!("page.js"), b["x"], b["y"], b["chain"]);
+            let r = bridge.call("eval", json!({"tab": tab, "js": js})).map_err(chrome)?;
+            r["value"].as_str().and_then(|s| serde_json::from_str(s).ok()).ok_or("step_failed")?
+        }
+        // Döngünün içindeki adım, döngünün ilk turundaymış gibi uygulanır.
+        "step" => {
+            let read = |v: Value| serde_json::from_value::<Vec<Step>>(v).map_err(|_| "bad_request");
+            let (parents, step) = (read(b["parents"].take())?, read(json!([b["step"].take()]))?);
+            let mut e = Engine::new(&bridge, &Recording, tab);
+            e.vars.insert("sira".into(), "1".into());
+            for p in &parents {
+                match p {
+                    Step::ForEach { selector, item, .. } => {
+                        if !item {
+                            e.chain.clear();
+                        }
+                        e.chain.push((selector.clone(), 0));
+                    }
+                    Step::ForList { items, .. } => e.list_vars(items.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default()),
+                    _ => {}
+                }
+            }
+            if let Err(End::Fail(code)) = e.steps(&step, "") {
+                return Err(code);
+            }
+            json!({})
+        }
+        "scroll" => bridge.call("scroll", json!({"tab": tab, "dy": b["dy"]})).map_err(chrome)?,
+        "close" => bridge.call("close", json!({"tab": tab})).map_err(chrome)?,
+        _ => return Err("bad_request"),
+    })
+}

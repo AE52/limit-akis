@@ -1,0 +1,71 @@
+//! Programı ~/.limit-akis/bin'e kopyalar ve limit hook'unu bu Mac'teki bütün Claude Code ayarlarına ekler.
+
+use std::collections::BTreeSet;
+use std::error::Error;
+use std::fs;
+use std::path::PathBuf;
+
+use serde_json::{Map, Value, json};
+
+use crate::store::{home, root};
+
+const MARK: &str = "limit-akis-hook";
+
+pub fn with_hook(settings: &Value, command: Option<&str>) -> Value {
+    let mut s = settings.clone();
+    let ours = |g: &Value| g["hooks"].as_array().is_some_and(|h| h.iter().any(|h| h["command"].as_str().is_some_and(|c| c.contains(MARK))));
+    let mut groups = s["hooks"]["StopFailure"].as_array().cloned().unwrap_or_default();
+    groups.retain(|g| !ours(g));
+    if let Some(command) = command {
+        groups.push(json!({"matcher": "rate_limit", "hooks": [{"type": "command", "command": command, "timeout": 10}]}));
+    }
+    let Some(top) = s.as_object_mut() else { return settings.clone() };
+    if let Some(hooks) = top.entry("hooks").or_insert_with(|| Map::new().into()).as_object_mut() {
+        if groups.is_empty() { hooks.shift_remove("StopFailure"); } else { hooks.insert("StopFailure".into(), groups.into()); }
+    }
+    s
+}
+
+/// ~/.claude, etkin CLAUDE_CONFIG_DIR ve Orca'nın hesap profilleri: her birinin limiti ayrı dolar.
+fn settings_files() -> BTreeSet<PathBuf> {
+    let mut dirs = vec![home().join(".claude")];
+    dirs.extend(std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from));
+    let orca = fs::read_dir(home().join("Library/Application Support/orca/claude-profiles"));
+    dirs.extend(orca.into_iter().flatten().flatten().map(|d| d.path().join("home")));
+    dirs.iter().filter_map(|d| fs::canonicalize(d.join("settings.json")).ok()).collect()
+}
+
+pub fn install(on: bool) -> Result<(), Box<dyn Error>> {
+    let bin = root().join("bin/limit-akis");
+    if on {
+        fs::create_dir_all(root().join("bin"))?;
+        // Çalışan programın üzerine yazmak macOS'ta onu öldürür: yanına kopyalayıp yerine taşı.
+        let new = bin.with_extension("yeni");
+        fs::copy(std::env::current_exe()?, &new)?;
+        fs::rename(&new, &bin)?;
+    }
+    let command = format!("'{}' tetik # {MARK}", bin.display().to_string().replace('\'', r"'\''"));
+    for f in settings_files() {
+        let before = fs::read_to_string(&f)?;
+        let settings: Value = serde_json::from_str(&before).map_err(|e| format!("{}: {e}", f.display()))?;
+        let after = with_hook(&settings, on.then_some(&command));
+        if after == settings {
+            println!("Değişmedi: {}", f.display());
+            continue;
+        }
+        let beside = |end: &str| PathBuf::from(format!("{}.{end}", f.display()));
+        // Yeniden kurulum, hook'suz ilk yedeği ezmesin.
+        if !before.contains(MARK) {
+            fs::copy(&f, beside("limit-akis-yedek"))?;
+        }
+        let tmp = beside("limit-akis-tmp");
+        fs::write(&tmp, serde_json::to_string_pretty(&after)? + "\n")?;
+        fs::set_permissions(&tmp, fs::metadata(&f)?.permissions())?;
+        fs::rename(&tmp, &f)?;
+        println!("{}: {}", if on { "Hook eklendi" } else { "Hook kaldırıldı" }, f.display());
+    }
+    if on {
+        println!("Panel: {} panel", bin.display());
+    }
+    Ok(())
+}

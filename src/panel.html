@@ -1,0 +1,111 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Limit Akış</title>
+<style>
+:root{color-scheme:light dark;--b:light-dark(#d9dce1,#393d44);--s:light-dark(#f5f6f8,#1d2024);--c:light-dark(#fff,#26292e);--a:#c9531f}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 -apple-system,system-ui,sans-serif;display:grid;grid-template-columns:220px 1fr;min-height:100vh}
+aside{background:var(--s);border-right:1px solid var(--b);padding:16px}main{padding:16px 20px;min-width:0}h1{font-size:16px;margin:0 0 12px}h2{font-size:14px;margin:20px 0 8px}
+button,input,select,textarea{font:inherit;padding:5px 9px;border:1px solid var(--b);border-radius:7px;background:var(--c);color:inherit}button{cursor:pointer}button.p{background:var(--a);border-color:var(--a);color:#fff}
+:focus-visible{outline:2px solid var(--a);outline-offset:1px}
+aside button{display:block;width:100%;text-align:left;margin-bottom:6px;overflow:hidden;text-overflow:ellipsis}aside button.on{border-color:var(--a)}
+.r{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}.g{flex:1;min-width:180px}label{display:flex;gap:6px;align-items:center}input[type=number]{width:76px}
+small{opacity:.7}#msg{min-height:20px;color:var(--a);font-weight:500}#cols{display:grid;grid-template-columns:minmax(0,1fr);gap:20px}#cols.rec{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media(max-width:1000px){#cols.rec{grid-template-columns:minmax(0,1fr)}}
+#stage{position:relative;display:inline-block;max-width:100%}#img{max-width:100%;border:1px solid var(--b);cursor:crosshair;display:block}#dot{position:absolute;width:16px;height:16px;margin:-8px;border:3px solid var(--a);border-radius:50%;pointer-events:none}
+#act{border:1px solid var(--a);border-radius:8px;padding:4px 12px;margin:8px 0}[hidden]{display:none!important}
+ol{list-style:none;margin:0;padding:0;counter-reset:n}li{counter-increment:n;margin:5px 0;border:1px solid var(--b);border-radius:8px;padding:6px 10px}li>.h{display:flex;gap:6px;flex-wrap:wrap;align-items:center}li>.h:before{content:counter(n) ".";opacity:.6}
+li>.h>span:first-child{font-weight:500}.x{margin-left:auto;display:flex;gap:4px}.x button{padding:1px 8px}.box{border-left:3px solid var(--b);padding-left:10px;margin:6px 0 2px 4px}.box.on{border-color:var(--a)}.dest{padding:2px 9px;font-size:13px}.box.on>.dest,#root.on>.dest{border-color:var(--a);color:var(--a)}
+textarea{width:100%;min-height:64px}table{border-collapse:collapse}td,th{border:1px solid var(--b);padding:4px 9px;text-align:left}#live{background:var(--s);border-radius:8px;padding:8px 12px}
+</style>
+<aside><h1>Limit Akış</h1><div id="list"></div><button id="new" class="p">+ Yeni akış</button></aside>
+<main><div id="msg" role="status"></div><div id="livebar" class="r" hidden><span id="live"></span><button id="stop">Durdur</button></div>
+<p id="empty">Soldan bir akış seç ya da yeni akış oluştur.</p>
+<section id="ed" hidden>
+<div class="r"><input class="g" id="name" aria-label="Akış adı" placeholder="Akış adı"><select id="profile" aria-label="Chrome profili"></select></div>
+<div class="r"><input class="g" type="url" id="url" aria-label="Başlangıç adresi" placeholder="https://…"><button id="cap" class="p">Aç ve ekran görüntüsü al</button></div>
+<div class="r"><label><input type="checkbox" id="enabled">Limit bitince çalışsın</label><label><input type="checkbox" id="confirm">Önce bana sor</label><label><input type="checkbox" id="keepTab">Sekme açık kalsın</label><label>Tekrar için en az <input type="number" id="cooldownMin" min="1"> dk</label></div>
+<div id="cols"><div id="rec" hidden><h2>İşlem yapılacak yere tıkla</h2>
+<div class="r"><button id="ref">Yenile</button><button id="up">↑ Kaydır</button><button id="dn">↓ Kaydır</button><button id="end">Kaydı bitir</button><label><input type="checkbox" id="apply" checked>Eklerken Chrome'da da uygula</label></div>
+<div id="act" hidden><div class="r"><b id="what"></b><small id="rel"></small></div>
+<div class="r"><button data-a="click">Tıkla</button><input id="sname" aria-label="Kayıt adı" placeholder="Kayıt adı"><button data-a="save">Metnini kaydet</button></div>
+<div class="r"><input id="val" type="password" autocomplete="off" aria-label="Yazılacak değer" placeholder="Değer ya da {{oge}}"><label><input type="checkbox" id="clear" checked>Önce temizle</label><label><input type="checkbox" id="submit">Enter'a bas</label><button data-a="type">Yaz</button></div>
+<div class="r" id="lists"><select id="lsel" aria-label="Benzer öğeler"></select><button data-a="forEach">Hepsi için döngü</button></div>
+<div class="r" id="conds"><button data-a="while">Bu öğe varken döngü</button><button data-a="if">Bu öğe varsa</button></div></div>
+<div id="stage"><img id="img" alt="Sayfanın ekran görüntüsü"><i id="dot" hidden></i></div></div>
+<div><h2>Adımlar</h2><div id="root"></div>
+<div class="r"><select id="xt" aria-label="Eklenecek adım"></select><button id="xa">Seçili yere ekle</button></div></div></div>
+<div class="r"><button id="run" class="p">Şimdi dene</button><button id="del">Akışı sil</button></div>
+<h2>Son çalışmalar</h2><div id="runs"></div><div id="res"></div></section></main>
+<script>
+const $=i=>document.getElementById(i),token=location.hash.slice(1)||sessionStorage.t;sessionStorage.t=token;history.replaceState(null,"","/");
+const ERR={chrome_not_connected:"Chrome kapalı ya da eklenti OFF.",chrome_disconnected:"Eklenti bağlantısı koptu.",blocked_site:"Site eklentide engelli.",stopped:"Eklenti kapalı.",timeout:"Beklenen metin zamanında gelmedi.",element_not_found:"Öğe bulunamadı.",step_failed:"Adım başarısız oldu.",tab_closed:"Sekme kapatıldı.",cancelled:"Durduruldu.",declined:"Onay verilmedi.",step_limit:"Çok fazla işlem yapıldı; döngüyü kontrol et.",no_item:"Bu adım bir “her öğe için” döngüsünün içinde olmalı.",unknown_var:"{{…}} içindeki ad burada tanımlı değil.",busy:"Başka bir akış çalışıyor.",storage:"Kayıt dosyası okunamadı ya da yazılamadı.",bad_request:"Eksik ya da hatalı değer var; kaydedilmedi."};
+const cond=()=>({kind:"exists",value:"",wait:3});
+// Alan: [ad, etiket, tür]
+const KIND={
+click:["Tıkla",[]],type:["Yaz",[["value","değer","password"],["submit","Enter","checkbox"]]],save:["Metnini kaydet",[["name","ad"]]],
+waitText:["Metin görünene kadar bekle",[["text","metin"]],{text:""}],sleep:["Bekle",[["seconds","saniye","number"]],{seconds:2}],goto:["Adrese git",[["url","adres"]],{url:""}],
+key:["Tuşa bas",[["key","enter, tab, escape…"]],{key:"enter"}],scroll:["Kaydır",[["to","yön",{bottom:"en alta",top:"en üste",page:"bir ekran"}]],{to:"bottom"}],back:["Geri dön",[],{}],reload:["Sayfayı yenile",[],{}],approve:["Bana sor, onaylarsam devam et",[["text","soru"]],{text:"Devam edilsin mi?"}],
+repeat:["Döngü: belirli sayıda tekrarla",[["times","tur","number"],["skipErrors","Hatalı turu atla","checkbox"]],{times:3,skipErrors:false,steps:[]}],
+forEach:["Döngü: sayfadaki her öğe için",[["selector","CSS seçici"],["max","en çok","number"],["skipErrors","Hatalı turu atla","checkbox"]],{selector:"",item:false,max:100,skipErrors:false,steps:[]}],
+forList:["Döngü: listedeki her satır için",[["items","Her satıra bir değer. Sütunları ; ile ayır → {{oge.1}}, {{oge.2}}","area"],["skipErrors","Hatalı turu atla","checkbox"]],{items:"",skipErrors:false,steps:[]}],
+while:["Döngü: koşul sürdükçe",[["cond"],["max","en çok","number"],["skipErrors","Hatalı turu atla","checkbox"]],{cond,max:100,skipErrors:false,steps:[]}],
+retry:["Döngü: başarana kadar yeniden dene",[["times","deneme","number"],["delay","ara (sn)","number"]],{times:3,delay:2,steps:[]}],
+if:["Koşul: … ise",[["cond"]],{cond,steps:[],otherwise:[]}],break:["Döngüden çık",[],{}],continue:["Sonraki tura geç",[],{}]};
+const COND={exists:"öğe varsa",missing:"öğe yoksa",text:"metin görünüyorsa",noText:"metin görünmüyorsa"};
+for(const[k,[t,,d]]of Object.entries(KIND))if(d)$("xt").append(new Option(t,k));
+let S={flows:[],runs:[],results:{},running:null},cur=null,tab=null,view=null,target=null,dest=null,saved=Promise.resolve();
+async function api(m,b={}){const r=await fetch("/api/"+m,{method:"POST",headers:{"x-token":token,"content-type":"application/json"},body:JSON.stringify(b)}).catch(()=>{throw Error("Panel kapanmış; yeniden aç.")});if(!r.ok)throw Error("Panel oturumu geçersiz; paneli yeniden aç.");const j=await r.json();if(j.error)throw Error(ERR[j.error]||j.error);return j}
+const go=(f,busy="Çalışıyor…")=>async e=>{$("msg").textContent=busy;try{$("msg").textContent=(await f(e))||""}catch(x){$("msg").textContent=x.message}};
+// Kayıtlar sırayla gider: eski hal yenisinin üstüne yazılmasın.
+const save=()=>saved=saved.catch(()=>{}).then(()=>api("save",{flows:S.flows}));
+const el=(t,x,p={})=>Object.assign(document.createElement(t),x==null?{}:{textContent:x},p);
+const btn=(x,n,f)=>{const b=el("button",x,{ariaLabel:n,title:n});b.onclick=f;return b};
+const setDest=(list,parents)=>{dest={list,parents};drawSteps()};
+function field(o,[k,t,type]){
+ if(k==="cond"){const c=o.cond,s=el("select",null,{ariaLabel:"Koşul"});for(const[v,x]of Object.entries(COND))s.append(new Option(x,v,false,c.kind===v));s.onchange=go(()=>{c.kind=s.value;return save()},"");const w=el("span");w.className="r";w.style.margin=0;w.append(s,field(c,["value","CSS seçici ya da metin"]));return w}
+ let i;if(type==="area")i=el("textarea",null,{value:o[k],placeholder:t});else if(typeof type==="object"){i=el("select");for(const[v,x]of Object.entries(type))i.append(new Option(x,v,false,o[k]===v))}
+ else{i=el("input",null,{type:type||"text",placeholder:t,autocomplete:"off"});if(type==="number"){i.min=k==="seconds"||k==="delay"?0:1;i.step=k==="seconds"||k==="delay"?"any":1}if(type==="checkbox")i.checked=!!o[k];else i.value=o[k]??""}
+ if(k==="selector"||k==="value"||k==="url"||k==="text")i.className="g";i.ariaLabel=t;i.onchange=go(()=>{o[k]=type==="checkbox"?i.checked:type==="number"?Math.max(+i.min,+i.value||0):i.value;return save().then(()=>"")},"");
+ if(type==="checkbox"||type==="number"){const l=el("label");l.append(...k==="max"||k==="delay"?[t,i]:[i,t]);return l}return i}
+function tree(list,parents,box){const ol=el("ol");list.forEach((s,i)=>{const[t,fields]=KIND[s.type],li=el("li"),h=el("div");h.className="h";
+ h.append(el("span",t+(s.label?`: ${s.label}`:"")+(["click","type","save"].includes(s.type)&&!s.selector&&!s.item?" (koordinatla)":"")));if(s.item)h.append(el("small","döngü öğesinde"));
+ h.append(...fields.map(f=>field(s,f)));const x=el("span");x.className="x";const ch=f=>go(async()=>{f();if(!alive(dest))dest={list:cur.steps,parents:[]};drawSteps();await save()});
+ if(i)x.append(btn("↑","Yukarı taşı",ch(()=>list.splice(i-1,0,list.splice(i,1)[0]))));x.append(btn("✕","Sil",ch(()=>list.splice(i,1))));h.append(x);li.append(h);
+ for(const k of["steps","otherwise"])if(s[k]){if(k==="otherwise")li.append(el("small","değilse"));const d=el("div");d.className="box";tree(s[k],[...parents,s],d);li.append(d)}ol.append(li)});
+ const here=dest?.list===list;box.classList.toggle("on",here);box.append(ol,btn(here?"● Yeni adımlar buraya eklenir":"Buraya ekle","Yeni adımlar buraya eklensin",()=>setDest(list,parents)));box.lastChild.className="dest"}
+const alive=d=>{const f=l=>l===d?.list||l.some(s=>(s.steps&&f(s.steps))||(s.otherwise&&f(s.otherwise)));return f(cur.steps)};
+function drawSteps(){$("root").replaceChildren();tree(cur.steps,[],$("root"))}
+function drawRuns(){const r=S.running;$("livebar").hidden=!r;if(r)$("live").textContent=`Çalışıyor: ${S.flows.find(f=>f.id===r.flow)?.name||""} · adım ${r.step||"…"} · ${r.actions||0} işlem`;if(!cur)return;
+ $("runs").replaceChildren(...S.runs.filter(r=>r.flow===cur.id).slice(0,8).map(r=>el("div",`${new Date(r.at).toLocaleString("tr")} · ${r.ok?"Tamamlandı":`${r.step}. adımda durdu: ${ERR[r.code]||r.code}`}${r.actions?` · ${r.actions} işlem`:""}${r.skipped?` · ${r.skipped} hatalı tur atlandı`:""}${r.capped?" · bir döngü “en çok” sınırına ulaştı":""}`)));
+ const cols=Object.entries(S.results[cur.id]||{}).map(([k,v])=>[k,[].concat(v)]);$("res").replaceChildren();if(!cols.length)return;
+ const rows=[...Array(Math.max(...cols.map(c=>c[1].length))).keys()].map(i=>cols.map(c=>c[1][i]??"")),t=el("table"),tr=(a,k)=>{const r=el("tr");r.append(...a.map(x=>el(k,x)));return r};
+ t.append(tr(cols.map(c=>c[0]),"th"),...rows.slice(0,50).map(r=>tr(r,"td")));$("res").append(el("h2",`Kaydedilenler (${rows.length} satır)`),t,btn("CSV indir","CSV indir",()=>{
+  // = + - @ ile başlayan hücre tabloda formül olarak çalışmasın.
+  const q=x=>`"${String(x).replace(/^[=+\-@\t]/,"'$&").replaceAll('"','""')}"`,u=URL.createObjectURL(new Blob(["\ufeff"+[cols.map(c=>c[0]),...rows].map(r=>r.map(q).join(";")).join("\r\n")],{type:"text/csv"}));el("a",null,{href:u,download:"limit-akis.csv"}).click();setTimeout(()=>URL.revokeObjectURL(u),1e4)}));$("res").lastChild.style.marginTop="8px"}
+function draw(){$("list").replaceChildren(...S.flows.map(f=>{const b=el("button",(f.enabled?"● ":"○ ")+(f.name||"Adsız"));b.className=f===cur?"on":"";b.onclick=()=>{if(tab!=null)return $("msg").textContent="Önce kaydı bitir.";cur=f;dest={list:f.steps,parents:[]};draw()};return b}));
+ $("ed").hidden=!cur;$("empty").hidden=!!cur;if(cur){for(const k of["name","url","profile","cooldownMin"])$(k).value=cur[k];for(const k of["enabled","confirm","keepTab"])$(k).checked=cur[k];$("profile").disabled=tab!=null;$("rec").hidden=tab==null;$("cols").className=tab==null?"":"rec";drawSteps()}drawRuns()}
+// Çalışma bilgisi yenilenir; düzenlenen akışlara dokunulmaz.
+let seenRun=false;async function poll(){try{const n=await api("state");Object.assign(S,{runs:n.runs,results:n.results,running:n.running});if(n.running||seenRun)drawRuns();seenRun=!!n.running}catch{}setTimeout(poll,1000)}
+async function shot(){view=await api("shot",{tab,profile:cur.profile});$("img").src="data:image/jpeg;base64,"+view.jpeg;$("dot").hidden=$("act").hidden=true;target=null}
+async function add(s){const box=!!s.steps;if(tab!=null&&$("apply").checked&&!box&&!["break","continue","approve"].includes(s.type)){await saved;await api("step",{tab,profile:cur.profile,parents:dest.parents,step:s})}
+ dest.list.push(s);if(box)dest={list:s.steps,parents:[...dest.parents,s]};drawSteps();await save();if(tab!=null&&!box)await shot();else{$("act").hidden=$("dot").hidden=true}}
+$("new").onclick=go(async()=>{if(tab!=null)return"Önce kaydı bitir.";cur={id:crypto.randomUUID(),name:"Yeni akış",url:"",profile:$("profile").options[0]?.value||"",enabled:false,confirm:true,cooldownMin:60,keepTab:false,steps:[]};S.flows.push(cur);dest={list:cur.steps,parents:[]};draw();await save()});
+for(const k of["name","url","profile","cooldownMin","enabled","confirm","keepTab"])$(k).onchange=go(async()=>{const e=$(k);cur[k]=e.type==="checkbox"?e.checked:k==="cooldownMin"?Math.max(1,Math.round(+e.value)||60):e.value.trim();if(k==="url"&&cur.url&&!/^https?:\/\//.test(cur.url))cur.url="https://"+cur.url;draw();await save()},"");
+$("cap").onclick=go(async()=>{if(!cur.url)return"Önce adres gir.";if(tab!=null)await api("close",{tab,profile:cur.profile}).catch(()=>{});tab=null;tab=(await api("open",{url:cur.url,profile:cur.profile})).tab;draw();await shot();return cur.steps.length?"Sayfa baştan açıldı; yeni adımlar seçili yere eklenir.":""},"Sayfa açılıyor…");
+$("img").onclick=go(async e=>{const r=$("img").getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;$("dot").style.left=x*100+"%";$("dot").style.top=y*100+"%";$("dot").hidden=false;
+ let chain=[];for(const p of dest.parents)if(p.type==="forEach"){if(!p.item)chain=[];chain.push(p.selector)}
+ target=await api("pick",{tab,profile:cur.profile,x:Math.round(x*view.w),y:Math.round(y*view.h),chain});$("what").textContent=target.label;$("rel").textContent=target.item?"döngünün her öğesinde":"";$("sname").value="";
+ $("sname").hidden=$("act").querySelector("[data-a=save]").hidden=target.selector==null;$("conds").hidden=!target.selector;$("lists").hidden=!target.lists.length;$("lsel").replaceChildren(...target.lists.map((l,i)=>new Option(`${l.count} benzer: ${l.label}`,i)));$("act").hidden=false});
+document.querySelectorAll("[data-a]").forEach(b=>b.onclick=go(async()=>{const a=b.dataset.a,{lists,...t}=target;let s={type:a,...t};
+ if(a==="type")Object.assign(s,{value:$("val").value,clear:$("clear").checked,submit:$("submit").checked});if(a==="save")s.name=$("sname").value.trim()||t.label;
+ if(a==="forEach"){const l=lists[$("lsel").value];s={type:a,...KIND.forEach[2],selector:l.selector,item:l.item,steps:[]}}
+ if(a==="while"||a==="if"){s={type:a,...structuredClone({...KIND[a][2],cond:null}),cond:{...cond(),value:t.selector,item:!!t.item}}}
+ await add(s);$("val").value=""}));
+$("ref").onclick=go(shot);for(const[i,dy]of[["up",-600],["dn",600]])$(i).onclick=go(async()=>{await api("scroll",{tab,profile:cur.profile,dy});await shot()});
+$("end").onclick=go(async()=>{const t=tab;tab=null;draw();await api("close",{tab:t,profile:cur.profile})});
+$("xa").onclick=go(async()=>{const k=$("xt").value,d=KIND[k][2],s={type:k,...structuredClone({...d,cond:null})};if(d.cond)s.cond=cond();else delete s.cond;
+ // Değeri henüz boş olan adım uygulanmaz, önce doldurulur.
+ if(["back","reload","scroll"].includes(k))return add(s);dest.list.push(s);if(s.steps)dest={list:s.steps,parents:[...dest.parents,s]};drawSteps();await save()});
+$("run").onclick=go(async()=>{if(tab!=null)return"Önce kaydı bitir.";if(!cur.url)return"Önce adres gir.";await saved;const n=S.runs[0]?.at;await api("run",{id:cur.id});for(;;){await new Promise(r=>setTimeout(r,500));const r=S.runs.find(r=>r.flow===cur.id);if(r&&r.at!==n&&r.at>(n||0)&&!S.running)return r.ok?"Tamamlandı.":"Durdu: "+(ERR[r.code]||r.code)}});
+$("stop").onclick=go(async()=>{await api("stop");return"Durduruluyor…"});
+$("del").onclick=go(async()=>{if(tab!=null)return"Önce kaydı bitir.";if(!confirm("Akış silinsin mi?"))return;S.flows=S.flows.filter(f=>f!==cur);cur=null;draw();await save()});
+go(async()=>{S=await api("state");draw();poll();const p=await api("profiles");$("profile").replaceChildren(...p.map(x=>new Option(x.name+(x.email?` (${x.email})`:""),x.id||"")));draw();if(!p.length)return ERR.chrome_not_connected})();
+</script></html>

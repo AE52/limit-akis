@@ -1,0 +1,136 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize, Clone, Default, Debug)]
+#[serde(default)]
+pub struct Target {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selector: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub y: Option<f64>,
+    pub label: String,
+    /// Seçici, içinde bulunulan "her öğe için" döngüsünün o turdaki öğesine göredir.
+    pub item: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum CondKind {
+    Exists,
+    Missing,
+    Text,
+    NoText,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Cond {
+    pub kind: CondKind,
+    /// Seçici ya da aranan metin.
+    pub value: String,
+    #[serde(default)]
+    pub item: bool,
+    /// Koşulun gerçekleşmesi için tanınan süre (sn).
+    #[serde(default = "three")]
+    pub wait: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Step {
+    Click {
+        #[serde(flatten)]
+        target: Target,
+    },
+    Type {
+        #[serde(flatten)]
+        target: Target,
+        value: String,
+        #[serde(default)]
+        clear: bool,
+        #[serde(default)]
+        submit: bool,
+    },
+    Save {
+        #[serde(flatten)]
+        target: Target,
+        name: String,
+    },
+    Key { key: String },
+    Goto { url: String },
+    WaitText { text: String },
+    Sleep { seconds: f64 },
+    Scroll { to: String },
+    Back,
+    Reload,
+    Approve { text: String },
+
+    Repeat {
+        times: u32,
+        #[serde(default)]
+        skip_errors: bool,
+        steps: Vec<Step>,
+    },
+    ForEach {
+        selector: String,
+        #[serde(default)]
+        item: bool,
+        #[serde(default = "hundred")]
+        max: u32,
+        #[serde(default)]
+        skip_errors: bool,
+        steps: Vec<Step>,
+    },
+    ForList {
+        items: String,
+        #[serde(default)]
+        skip_errors: bool,
+        steps: Vec<Step>,
+    },
+    While {
+        cond: Cond,
+        #[serde(default = "hundred")]
+        max: u32,
+        #[serde(default)]
+        skip_errors: bool,
+        steps: Vec<Step>,
+    },
+    Retry {
+        times: u32,
+        #[serde(default)]
+        delay: f64,
+        steps: Vec<Step>,
+    },
+    If {
+        cond: Cond,
+        steps: Vec<Step>,
+        #[serde(default)]
+        otherwise: Vec<Step>,
+    },
+    Break,
+    Continue,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Flow {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+    #[serde(default)]
+    pub profile: String,
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "yes")]
+    pub confirm: bool,
+    #[serde(default = "sixty")]
+    pub cooldown_min: u64,
+    #[serde(default)]
+    pub keep_tab: bool,
+    pub steps: Vec<Step>,
+}
+
+fn three() -> u64 { 3 }
+fn hundred() -> u32 { 100 }
+fn sixty() -> u64 { 60 }
+fn yes() -> bool { true }

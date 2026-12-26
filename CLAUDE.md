@@ -1,0 +1,9 @@
+# Limit Akış
+
+Claude Code kullanım limiti dolunca Rustca Chrome Köprüsü üzerinden, Claude olmadan, tanımlı site adımlarını çalıştırır. Rust; kullanım README.md'de.
+
+- **Kullanıcının verisine bakma:** `~/.limit-akis/data` içini okuma, yazdırma; gerçek akışların ya da gerçek veriyle açılmış panelin görüntüsünü/metnini alma. Kullanıcı bunu açıkça istedi. Görüntü yalnız `tests/chrome.rs`'in geçici verisi ve sahte sitesiyle alınır.
+- Çalışma kaydına ve hatalara adım değeri ya da sayfa metni yazma; yalnız adım yolu ve hata kodu.
+- Depo herkese açık: ekran görüntüsünde Chrome profil adı/e-postası, kodda kişisel yol olmasın.
+- Kayıtlı akışlar okunabilir kalmalı: `Step` alanlarını yeniden adlandırma, yeni alana varsayılan ver.
+- Kod değişince `cargo run --release -- kur` ile kurulu sürümü yenile.

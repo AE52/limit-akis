@@ -1,0 +1,16 @@
+[package]
+name = "limit-akis"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Claude Code limiti dolunca Chrome'da tanımlı adımları ve döngüleri çalıştırır"
+publish = false
+
+[dependencies]
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+tiny_http = "0.12"
+
+[profile.release]
+strip = true
