@@ -26,12 +26,15 @@ Ready-made builds: **[latest release](https://github.com/AE52/limit-akis/release
 | | macOS | Linux | Windows |
 | :- | :- | :- | :- |
 | Processor | arm64 (Apple Silicon), x86_64 (Intel) | x86_64, arm64 | x86_64 |
-| Status | Developed and tested here | New; not yet tried on a real machine | New; not yet tried on a real machine |
+| Status | Developed and tested here | New; not yet tried on a real machine | Cannot run flows: Rustca does not open its Chrome bridge on Windows yet |
 | Install | `./limit-akis kur` | `./limit-akis kur` | `.\limit-akis.exe kur` |
 | Open the panel | `~/.limit-akis/bin/limit-akis panel` | the path `kur` prints | the path `kur` prints |
-| What starts timed flows | LaunchAgent (`dev.limit-akis.saat`) | new in 0.8.0, untried | new in 0.8.0, untried |
-| Link to the extension | `~/.rustca/chrome-bridge.sock` | the extension must work on this system too; untried | the extension must work on this system too; untried |
+| What starts timed flows | LaunchAgent (`dev.limit-akis.saat`) | systemd user timer, otherwise crontab | Task Scheduler |
+| Link to the extension | `~/.rustca/chrome-bridge.sock` | `~/.rustca/chrome-bridge.sock` | none |
+| Notifications and approval | built in | needs `notify-send` and `zenity` or `kdialog`; without them approval counts as refused | built in |
 | Orca account profiles | the hook is added to them too | untried | untried |
+
+The builds are not notarized by Apple. If macOS says it cannot open the program, run `xattr -d com.apple.quarantine ./limit-akis` in the unpacked folder and try again. You can check the file against `SHA256SUMS`.
 
 Building from source needs Rust 1.89+:
 

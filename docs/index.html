@@ -37,7 +37,7 @@
  "description": "Kendi Chrome’unda adımları ve döngüleri çalıştırır: Claude Code limiti dolunca ya da yenilenince, saatinde veya bir olayla. Çalışırken yapay zekâ kullanmaz.",
  "inLanguage": "tr",
  "applicationCategory": "UtilitiesApplication",
- "operatingSystem": "macOS, Linux, Windows",
+ "operatingSystem": "macOS, Linux",
  "softwareRequirements": "Google Chrome ve Rustca Chrome Köprüsü eklentisi (indirmeye dahil değildir)",
  "downloadUrl": "https://github.com/AE52/limit-akis/releases/latest",
  "releaseNotes": "https://github.com/AE52/limit-akis/blob/main/CHANGELOG.md",
@@ -105,7 +105,7 @@
    "name": "Windows ve Linux’ta çalışıyor mu?",
    "acceptedAnswer": {
     "@type": "Answer",
-    "text": "Derlemeleri 0.8.0 ile yeni geldi ve gerçek bilgisayarlarda henüz denenmedi. Eklentinin de o sistemde çalışması gerekir."
+    "text": "Linux derlemesi 0.8.0 ile yeni geldi ve gerçek bilgisayarda henüz denenmedi. Windows’ta program açılır ama akış çalıştıramaz: Rustca, Chrome köprüsünü orada henüz açmıyor."
    }
   },
   {
@@ -260,10 +260,11 @@
 <thead><tr><td></td><th scope="col">macOS</th><th scope="col">Linux</th><th scope="col">Windows</th></tr></thead>
 <tbody>
 <tr><th scope="row">İşlemci</th><td>arm64 (Apple Silicon), x86_64 (Intel)</td><td>x86_64, arm64</td><td>x86_64</td></tr>
-<tr><th scope="row">Durum</th><td>Geliştirildiği ve denendiği sistem</td><td>Yeni; gerçek bilgisayarda henüz denenmedi</td><td>Yeni; gerçek bilgisayarda henüz denenmedi</td></tr>
+<tr><th scope="row">Durum</th><td>Geliştirildiği ve denendiği sistem</td><td>Yeni; gerçek bilgisayarda henüz denenmedi</td><td>Akış çalıştırmaz: Rustca, Windows’ta Chrome köprüsünü henüz açmıyor</td></tr>
 <tr><th scope="row">Kurulum</th><td><code>./limit-akis kur</code></td><td><code>./limit-akis kur</code></td><td><code>.\limit-akis.exe kur</code></td></tr>
 </tbody>
 </table></div>
+<p>macOS programı açmazsa, arşivi açtığın klasörde <code>xattr -d com.apple.quarantine ./limit-akis</code> çalıştır. Hazır dosyalar Apple tarafından onaylı değildir.</p>
 </div></section>
 <section id="sorular"><div class="w">
 <h2>Sorular</h2>
@@ -274,7 +275,7 @@
 <div><h3>Çalışırken yapay zekâ kullanıyor mu?</h3><p>Hayır. Program yazılı adımları sırayla uygular. Yapay zekâyı istersen yalnız akışı yazdırmak ya da düzelttirmek için kullanırsın.</p></div>
 <div><h3>Bilgisayar uykudaysa ne olur?</h3><p>Akış o sırada çalışmaz. Her gün belirli saatte çalışan akış, bilgisayar aynı gün uyanınca başlar. Bilgisayar ve Chrome açık olmalıdır.</p></div>
 <div><h3>Parola, CAPTCHA ve iki adımlı doğrulama?</h3><p>Siteye Chrome’da önceden kendin giriş yaparsın. CAPTCHA ve iki adımlı doğrulama geçilmez. Kayıtlar şifreli olmadığı için akışa parola yazma.</p></div>
-<div><h3>Windows ve Linux’ta çalışıyor mu?</h3><p>Derlemeleri 0.8.0 ile yeni geldi ve gerçek bilgisayarlarda henüz denenmedi. Eklentinin de o sistemde çalışması gerekir.</p></div>
+<div><h3>Windows ve Linux’ta çalışıyor mu?</h3><p>Linux derlemesi 0.8.0 ile yeni geldi ve gerçek bilgisayarda henüz denenmedi. Windows’ta program açılır ama akış çalıştıramaz: Rustca, Chrome köprüsünü orada henüz açmıyor.</p></div>
 <div><h3>Anthropic’in ürünü mü?</h3><p>Hayır. Bağımsız bir projedir; Anthropic ile bağlantısı yoktur.</p></div>
 </div>
 </div></section>

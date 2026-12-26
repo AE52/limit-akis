@@ -24,12 +24,15 @@ Hazır dosyalar: **[son sürüm](https://github.com/AE52/limit-akis/releases/lat
 | | macOS | Linux | Windows |
 | :- | :- | :- | :- |
 | İşlemci | arm64 (Apple Silicon), x86_64 (Intel) | x86_64, arm64 | x86_64 |
-| Durum | Geliştirildiği ve denendiği sistem | Yeni; gerçek bilgisayarda henüz denenmedi | Yeni; gerçek bilgisayarda henüz denenmedi |
+| Durum | Geliştirildiği ve denendiği sistem | Yeni; gerçek bilgisayarda henüz denenmedi | Akış çalıştırmaz: Rustca, Windows’ta Chrome köprüsünü henüz açmıyor |
 | Kurulum | `./limit-akis kur` | `./limit-akis kur` | `.\limit-akis.exe kur` |
 | Paneli açma | `~/.limit-akis/bin/limit-akis panel` | `kur` komutunun yazdığı yol | `kur` komutunun yazdığı yol |
-| Saatli akışları başlatan | LaunchAgent (`dev.limit-akis.saat`) | 0.8.0 ile yeni, denenmedi | 0.8.0 ile yeni, denenmedi |
-| Eklentiye bağlantı | `~/.rustca/chrome-bridge.sock` | Eklentinin bu sistemde de çalışması gerekir; denenmedi | Eklentinin bu sistemde de çalışması gerekir; denenmedi |
+| Saatli akışları başlatan | LaunchAgent (`dev.limit-akis.saat`) | systemd kullanıcı zamanlayıcısı, yoksa crontab | Görev Zamanlayıcı |
+| Eklentiye bağlantı | `~/.rustca/chrome-bridge.sock` | `~/.rustca/chrome-bridge.sock` | Yok |
+| Bildirim ve onay | Yerleşik | `notify-send` ve `zenity` ya da `kdialog` gerekir; yoksa onay verilmemiş sayılır | Yerleşik |
 | Orca hesap profilleri | Hook onlara da eklenir | Denenmedi | Denenmedi |
+
+Hazır dosyalar Apple tarafından onaylı değildir. macOS "açılamadı" derse arşivi açtığın klasörde `xattr -d com.apple.quarantine ./limit-akis` çalıştır ve yeniden dene. Dosyayı `SHA256SUMS` ile karşılaştırabilirsin.
 
 Kaynaktan derlemek için Rust 1.89+ gerekir:
 
@@ -77,7 +80,7 @@ Setler [src/sets.json](src/sets.json) içindedir; `<<ad>>` yerine doldurulan ala
 1. Yeni akış oluştur, Chrome profilini ve adresi seç, **Aç ve ekran görüntüsü al**'a bas.
 2. Görüntüde bir yere tıkla, ne yapılacağını seç. Adım Chrome'da da uygulanır ve yeni görüntü gelir. Gönderme ya da ödeme gibi bir adımı eklerken "Eklerken Chrome'da da uygula"yı kapat.
 3. **Buraya ekle** ile yeni adımların hangi döngünün içine gireceğini seç.
-4. **Şimdi dene** ile çalıştır, sonra **Ne zaman?** satırından tetikleyiciyi seç.
+4. **Şimdi dene** ile çalıştır, sonra **Ne zaman çalışsın?** bölümünden tetikleyiciyi seç.
 
 ### Ne zaman çalışır
 

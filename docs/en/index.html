@@ -37,7 +37,7 @@
  "description": "Runs your steps and loops in your own Chrome when the Claude Code limit runs out or resets, on a schedule or on an event. No AI is used while it runs.",
  "inLanguage": "en",
  "applicationCategory": "UtilitiesApplication",
- "operatingSystem": "macOS, Linux, Windows",
+ "operatingSystem": "macOS, Linux",
  "softwareRequirements": "Google Chrome and the Rustca Chrome Köprüsü extension (not included in the download)",
  "downloadUrl": "https://github.com/AE52/limit-akis/releases/latest",
  "releaseNotes": "https://github.com/AE52/limit-akis/blob/main/CHANGELOG.md",
@@ -105,7 +105,7 @@
    "name": "Does it work on Windows and Linux?",
    "acceptedAnswer": {
     "@type": "Answer",
-    "text": "Those builds are new in 0.8.0 and have not yet been tried on real machines. The extension must also work on that system."
+    "text": "The Linux build is new in 0.8.0 and has not yet been tried on a real machine. On Windows the program starts but cannot run flows, because Rustca does not open its Chrome bridge there yet."
    }
   },
   {
@@ -260,10 +260,11 @@
 <thead><tr><td></td><th scope="col">macOS</th><th scope="col">Linux</th><th scope="col">Windows</th></tr></thead>
 <tbody>
 <tr><th scope="row">Processor</th><td>arm64 (Apple Silicon), x86_64 (Intel)</td><td>x86_64, arm64</td><td>x86_64</td></tr>
-<tr><th scope="row">Status</th><td>Developed and tested here</td><td>New; not yet tried on a real machine</td><td>New; not yet tried on a real machine</td></tr>
+<tr><th scope="row">Status</th><td>Developed and tested here</td><td>New; not yet tried on a real machine</td><td>Cannot run flows: Rustca does not open its Chrome bridge on Windows yet</td></tr>
 <tr><th scope="row">Install</th><td><code>./limit-akis kur</code></td><td><code>./limit-akis kur</code></td><td><code>.\limit-akis.exe kur</code></td></tr>
 </tbody>
 </table></div>
+<p>If macOS will not open the program, run <code>xattr -d com.apple.quarantine ./limit-akis</code> in the unpacked folder. The builds are not notarized by Apple.</p>
 </div></section>
 <section id="faq"><div class="w">
 <h2>Questions</h2>
@@ -274,7 +275,7 @@
 <div><h3>Does it use AI while it runs?</h3><p>No. The program carries out the written steps in order. If you want, you can use an AI to write or fix a flow.</p></div>
 <div><h3>What if the computer is asleep?</h3><p>The flow does not run then. A daily flow starts when the computer wakes later the same day. The computer and Chrome must be on.</p></div>
 <div><h3>What about passwords, CAPTCHAs and two-factor sign-in?</h3><p>You sign in to the site in Chrome yourself beforehand. CAPTCHAs and two-factor checks are not bypassed. Stored data is not encrypted, so do not put passwords in a flow.</p></div>
-<div><h3>Does it work on Windows and Linux?</h3><p>Those builds are new in 0.8.0 and have not yet been tried on real machines. The extension must also work on that system.</p></div>
+<div><h3>Does it work on Windows and Linux?</h3><p>The Linux build is new in 0.8.0 and has not yet been tried on a real machine. On Windows the program starts but cannot run flows, because Rustca does not open its Chrome bridge there yet.</p></div>
 <div><h3>Is it made by Anthropic?</h3><p>No. It is an independent project and is not affiliated with Anthropic.</p></div>
 </div>
 </div></section>

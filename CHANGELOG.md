@@ -4,11 +4,12 @@
 
 ## [0.8.0] - 2026-12-26
 
-*English: Windows and Linux builds, a redesigned panel in Turkish and English, a website, an English README and ready-made downloads.*
+*English: Linux builds (untested on real machines), a Windows preview that cannot run flows yet because Rustca has no Chrome bridge there, a redesigned panel in Turkish and English, a website, an English README and ready-made downloads.*
 
 ### Eklendi
 
-- Windows (x86_64) ve Linux (x86_64, arm64) derlemeleri. Yenidir; gerçek bilgisayarlarda henüz denenmedi.
+- Linux derlemesi (x86_64, arm64). Yenidir; gerçek bilgisayarda henüz denenmedi.
+- Windows derlemesi (x86_64), ön hazırlık olarak: Rustca Chrome köprüsünü Windows'ta henüz açmadığı için **akış çalıştıramaz**.
 - Panelde Türkçe / İngilizce dil seçimi.
 - Hazır indirmeler: her sistem için tek programlık arşiv. Kurmak için Rust gerekmez.
 - Tanıtım sitesi: <https://ae52.github.io/limit-akis/>
@@ -16,7 +17,7 @@
 
 ### Değişti
 
-- Panelin görünümü yenilendi.
+- Panel yenilendi: özetli ayarlar, tek satırlık adımlar, sürükleyerek sıralama, adım ve setlerde arama.
 
 ## [0.7.0] - 2026-12-26
 
