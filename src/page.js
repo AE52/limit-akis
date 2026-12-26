@@ -7,9 +7,21 @@
   const text = (e) => (e.innerText || "").trim();
   const low = (s) => String(s).toLocaleLowerCase("tr");
   const count = (chain, s) => { const r = inside(chain); return r ? all(r, s).length : 0; };
-  const mark = (chain, s) => {
+  const FIELDS = "input,textarea,select,[contenteditable=true]";
+  const names = (e) => [e.getAttribute("aria-label"), e.getAttribute("placeholder"), e.getAttribute("title"), e.getAttribute("alt"),
+    ...[...(e.labels ?? [])].map((l) => l.innerText), /^(submit|button|reset)$/.test(e.type) ? e.value : "", e.matches(FIELDS) ? e.getAttribute("name") : e.innerText]
+    .filter(Boolean).map((n) => low(n).replace(/\s+/g, " ").trim());
+  // Görünen yazıyla: önce tam eşleşme, sonra içeren; iç içe olanların en küçüğü.
+  const byText = (root, t, field) => {
+    const want = low(t).replace(/\s+/g, " ").trim(), els = all(root, field ? FIELDS : "a,button,input,select,textarea,summary,label,[role],li,span,div,p,h1,h2,h3,h4,h5,h6,td,th,img,b,strong,em");
+    for (const fits of [(n) => n === want, (n) => n.includes(want)]) {
+      const hits = els.filter((e) => names(e).some(fits)), small = hits.filter((e) => !hits.some((o) => o !== e && e.contains(o)));
+      if (small.length) return small.find((e) => e.closest("a,button,input,summary,[role=button],[role=link],[role=tab],[role=menuitem]")) ?? small[0];
+    }
+  };
+  const mark = (chain, s, t, field) => {
     document.querySelectorAll(`[${MARK}]`).forEach((e) => e.removeAttribute(MARK));
-    const root = inside(chain), el = root && (s ? all(root, s)[0] : root);
+    const root = inside(chain), el = root && (t ? byText(root, t, field) : s ? all(root, s)[0] : root);
     if (!el || el === document) return false;
     el.setAttribute(MARK, "");
     return document.visibilityState === "hidden" ? "hidden" : true;
@@ -75,5 +87,29 @@
     }
     return out;
   };
-  return { count, mark, focus, cond, pick };
+  // Sayfanın iskeleti: seçiciler ve etiketler. Alan değerleri yok; listelerden yalnız ilk öğe, sayılar 0'lanmış.
+  const outline = () => {
+    const say = (e) => label(e).replace(/\S+@\S+/g, "…").replace(/\d/g, "0"), ACT = "a[href],button,input:not([type=hidden]),textarea,select,[role=button],[role=tab]";
+    const line = (e, s) => `${s}  (${e.tagName.toLowerCase()}${e.type ? " " + e.type : ""}) "${e.matches("input,textarea,select") ? (names(e)[0] ?? "").slice(0, 40) : say(e)}"`;
+    const lists = [];
+    for (const p of document.querySelectorAll("body *")) {
+      if (lists.length >= 12 || lists.some((l) => l.parent.contains(p))) continue;
+      const kids = [...p.children].filter((c) => seen(c) && c.tagName === p.lastElementChild.tagName);
+      if (kids.length >= 3 || (p.tagName === "TBODY" && kids.length)) lists.push({ parent: p, kids });
+    }
+    const out = ["LİSTELER (forEach seçicisi, öğe sayısı; altında ilk öğenin içi, item:true ile):"];
+    for (const { parent, kids } of lists) {
+      out.push(`${path(parent)} > ${kids[0].tagName.toLowerCase()}  ×${kids.length}`);
+      const inner = [...kids[0].querySelectorAll("*")].filter((e) => seen(e) && (e.matches(ACT) || !e.children.length)).slice(0, 12);
+      for (const e of inner) {
+        const p = [];
+        for (let a = e; a !== kids[0]; a = a.parentElement) p.unshift(nth(a));
+        out.push("    " + line(e, ":scope > " + p.join(" > ")));
+      }
+    }
+    out.push("DÜĞMELER, BAĞLANTILAR, ALANLAR:");
+    out.push(...all(document, ACT + ",h1,h2").filter((e) => !lists.some((l) => l.parent.contains(e))).slice(0, 80).map((e) => line(e, unique(e))));
+    return out.join("\n");
+  };
+  return { count, outline, mark, focus, cond, pick };
 })()

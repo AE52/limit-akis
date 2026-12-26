@@ -9,6 +9,9 @@ pub struct Target {
     pub x: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub y: Option<f64>,
+    /// Seçici yoksa: öğenin görünen yazısı, alanlarda etiketi.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
     pub label: String,
     /// Seçici, içinde bulunulan "her öğe için" döngüsünün o turdaki öğesine göredir.
     pub item: bool,
@@ -119,8 +122,18 @@ pub struct Flow {
     pub url: String,
     #[serde(default)]
     pub profile: String,
+    /// Claude Code limiti dolunca çalışır.
     #[serde(default)]
     pub enabled: bool,
+    /// Bu kadar dakikada bir; 0: kapalı.
+    #[serde(default)]
+    pub every_min: u64,
+    /// Her gün bu saatte, "09:30"; boş: kapalı.
+    #[serde(default)]
+    pub daily_at: String,
+    /// `limit-akis olay AD` ile çalışır; boş: kapalı.
+    #[serde(default)]
+    pub event: String,
     #[serde(default = "yes")]
     pub confirm: bool,
     #[serde(default = "sixty")]
@@ -128,6 +141,17 @@ pub struct Flow {
     #[serde(default)]
     pub keep_tab: bool,
     pub steps: Vec<Step>,
+}
+
+impl Flow {
+    pub fn daily_time(&self) -> Option<(i32, i32)> {
+        let (h, m) = self.daily_at.split_once(':')?;
+        let (h, m) = (h.parse().ok()?, m.parse().ok()?);
+        ((0..24).contains(&h) && (0..60).contains(&m)).then_some((h, m))
+    }
+    pub fn scheduled(&self) -> bool {
+        self.every_min > 0 || self.daily_time().is_some()
+    }
 }
 
 fn three() -> u64 { 3 }

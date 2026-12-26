@@ -9,7 +9,7 @@ use tiny_http::{Header, Method, Request, Response, Server};
 use crate::bridge::{Bridge, Browser, code_of};
 use crate::engine::{End, Engine, Host};
 use crate::flow::{Flow, Step};
-use crate::{run, store};
+use crate::{import, install, run, store};
 
 const PANEL: &str = include_str!("panel.html");
 const MAX_BODY: u64 = 8 << 20;
@@ -97,7 +97,15 @@ fn api(name: &str, mut b: Value) -> Result<Value, &'static str> {
         }
         "save" => {
             let flows: Vec<Flow> = serde_json::from_value(b["flows"].take()).map_err(|_| "bad_request")?;
+            // Yeni kurulan zaman şimdiden sayılır: saati geçmiş akış hemen başlamasın.
+            let old = store::flows().map_err(disk)?;
+            let same = |f: &Flow| old.iter().any(|o| o.id == f.id && (o.every_min, &o.daily_at) == (f.every_min, &f.daily_at));
+            let fresh: Vec<_> = flows.iter().filter(|f| f.scheduled() && !same(f)).collect();
+            if !fresh.is_empty() {
+                store::update("clock.json", json!({}), |v| fresh.iter().for_each(|f| v[&f.id] = store::now().into())).map_err(disk)?;
+            }
             store::save_flows(&flows).map_err(disk)?;
+            install::clock(flows.iter().any(Flow::scheduled)).map_err(|_| "clock")?;
             json!({})
         }
         "run" => {
@@ -106,6 +114,15 @@ fn api(name: &str, mut b: Value) -> Result<Value, &'static str> {
             }
             run::detach(&["calistir", b["id"].as_str().ok_or("bad_request")?]).map_err(disk)?;
             json!({})
+        }
+        "prompt" => json!({"text": import::PROMPT}),
+        "import" => match import::parse(b["text"].as_str().unwrap_or_default()) {
+            Ok(f) => json!({"flow": f}),
+            Err(e) => json!({"errors": e}),
+        },
+        "outline" => {
+            let r = bridge.call("eval", json!({"tab": tab, "js": format!("{}.outline()", include_str!("page.js"))})).map_err(chrome)?;
+            json!({"text": r["value"].as_str().and_then(|s| serde_json::from_str::<String>(s).ok()).ok_or("step_failed")?})
         }
         "stop" => {
             if store::running() {

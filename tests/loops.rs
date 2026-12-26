@@ -6,7 +6,9 @@ use std::time::Duration;
 use limit_akis::bridge::{Browser, code_of};
 use limit_akis::engine::{End, Engine, Host, Outcome};
 use limit_akis::flow::{Flow, Step};
-use limit_akis::{install::with_hook, run::is_usage_limit};
+use limit_akis::import::{PROMPT, parse};
+use limit_akis::run::{clock_due, is_usage_limit, today_at};
+use limit_akis::{engine::run_flow, install::with_hook};
 use serde_json::{Value, json};
 
 /// "li": `items` tane öğe; "#next": `pages` kez var; "bad" seçicisi hiç yok.
@@ -88,7 +90,7 @@ fn for_each_targets_each_item_and_nests() {
         {"type": "forEach", "selector": "td", "item": true, "steps": [{"type": "save", "selector": "", "item": true, "name": "h"}]}]}]));
     assert_eq!(r, Ok(()));
     let m = f.marks.borrow();
-    assert_eq!((m.len(), &*m[1], &*m[2]), (4, r#"[[["tr",0],["td",1]],""]"#, r#"[[["tr",1],["td",0]],""]"#));
+    assert_eq!((m.len(), &*m[1], &*m[2]), (4, r#"[[["tr",0],["td",1]],"",null,false]"#, r#"[[["tr",1],["td",0]],"",null,false]"#));
     assert_eq!(o.out["h"], json!(["metin1", "metin2", "metin3", "metin4"]));
     assert!(!o.capped);
 }
@@ -180,4 +182,56 @@ fn hook_is_added_once_and_removed_cleanly() {
     assert_eq!(with_hook(&once, Some("c # limit-akis-hook")), once);
     assert_eq!(once["hooks"]["StopFailure"].as_array().unwrap().len(), 2);
     assert_eq!(with_hook(&once, None), s);
+}
+
+#[test]
+fn prompt_documents_every_step_and_its_example_is_valid() {
+    let example = PROMPT.split("```json\n").nth(1).unwrap().split("```").next().unwrap();
+    let f = parse(&format!("İşte akış:\n```json\n{example}```\nKolay gelsin")).unwrap();
+    assert_eq!((f.daily_time(), f.confirm, f.enabled), (Some((9, 0)), true, false));
+    let e = serde_json::from_value::<Step>(json!({"type": "?"})).unwrap_err().to_string();
+    let kinds: Vec<_> = e.split('`').skip(3).step_by(2).collect();
+    assert_eq!(kinds.len(), 19, "{e}");
+    for k in kinds {
+        assert!(PROMPT.contains(&format!("\"type\":\"{k}\"")), "promptta yok: {k}");
+    }
+    // Tablolardaki tek satırlık örnekler de geçerli olmalı.
+    for ex in PROMPT.lines().filter(|l| l.starts_with('|')).flat_map(|l| l.split('`').skip(1).step_by(2)).filter(|c| c.starts_with("{\"type\"")) {
+        let ex = ex.replace("[…]", "[{\"type\":\"back\"}]").replace("{…}", "{\"kind\":\"text\",\"value\":\"a\"}");
+        let v: Value = serde_json::from_str(&ex).unwrap();
+        let flow = json!({"name": "a", "url": "https://a", "steps": [{"type": "forList", "items": "a", "steps": [v]}]});
+        assert!(parse(&flow.to_string()).is_ok(), "{ex}: {:?}", parse(&flow.to_string()).err());
+    }
+}
+
+#[test]
+fn import_explains_every_mistake_with_its_place() {
+    let e = parse(&json!({"name": "a", "url": "javascript:1", "loop": 1, "steps": [
+        {"type": "click"}, {"type": "zıpla"}, {"type": "break"}, {"type": "click", "text": "x", "item": true}, {"type": "goto", "url": "file:///etc"},
+        {"type": "repeat", "times": 2, "steps": [{"type": "type", "text": "a", "value": "{{oge}} {{sira}}", "hiz": 3}]}]}).to_string()).unwrap_err();
+    for (at, what) in [("url", "http"), ("loop", "alan"), ("steps[0]", "gerekli"), ("steps[1]", "zıpla"), ("steps[2]", "döngüde"), ("steps[3]", "forEach"), ("steps[4].url", "http"), ("steps[5].steps[0].hiz", "alan"), ("steps[5].steps[0]", "{{oge}}")] {
+        assert!(e.iter().any(|l| l.starts_with(&format!("{at}:")) && l.contains(what)), "{at} yok: {e:#?}");
+    }
+    assert_eq!(e.len(), 9, "{e:#?}");
+    assert!(parse("merhaba").is_err());
+}
+
+#[test]
+fn unfilled_values_never_reach_the_page() {
+    let f = parse(&json!({"name": "a", "url": "https://a", "steps": [{"type": "type", "text": "Ad", "value": "DOLDUR: adın"}]}).to_string()).unwrap();
+    let fake = Fake::default();
+    let o = run_flow(&fake, &Quiet(false), &f);
+    assert_eq!((o.code, fake.typed.borrow().len()), ("needs_value", 0));
+}
+
+#[test]
+fn clock_runs_once_per_period() {
+    let flow = |every: u64, at: &str| -> Flow { serde_json::from_value(json!({"id": "a", "name": "a", "url": "u", "steps": [], "everyMin": every, "dailyAt": at})).unwrap() };
+    let nine = today_at(1_798_274_495_745, 9, 0);
+    let (min, day) = (60_000, 86_400_000);
+    assert!(clock_due(&flow(0, "09:00"), nine - day, nine + min));
+    assert!(!clock_due(&flow(0, "09:00"), nine + 1, nine + min), "bugün çalıştı");
+    assert!(!clock_due(&flow(0, "09:00"), nine - day, nine - min), "saati gelmedi");
+    assert!(clock_due(&flow(5, ""), nine, nine + 5 * min) && !clock_due(&flow(5, ""), nine, nine + 4 * min));
+    assert!(!clock_due(&flow(0, "25:00"), 0, nine));
 }

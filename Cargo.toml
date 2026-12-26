@@ -1,9 +1,9 @@
 [package]
 name = "limit-akis"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.89"
-description = "Claude Code limiti dolunca Chrome'da tanımlı adımları ve döngüleri çalıştırır"
+description = "Chrome'da adımları ve döngüleri limit, saat ya da olayla çalıştırır; akışları yapay zekâya yazdırılabilir"
 publish = false
 
 [dependencies]

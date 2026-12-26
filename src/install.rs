@@ -4,10 +4,12 @@ use std::collections::BTreeSet;
 use std::error::Error;
 use std::fs;
 use std::path::PathBuf;
+use std::process::{Command, Stdio};
 
 use serde_json::{Map, Value, json};
 
-use crate::store::{home, root};
+use crate::flow::Flow;
+use crate::store::{self, home, root};
 
 const MARK: &str = "limit-akis-hook";
 
@@ -33,6 +35,47 @@ fn settings_files() -> BTreeSet<PathBuf> {
     let orca = fs::read_dir(home().join("Library/Application Support/orca/claude-profiles"));
     dirs.extend(orca.into_iter().flatten().flatten().map(|d| d.path().join("home")));
     dirs.iter().filter_map(|d| fs::canonicalize(d.join("settings.json")).ok()).collect()
+}
+
+/// Zamanlı akış varken dakikada bir bakan LaunchAgent; yoksa kaldırılır.
+pub fn clock(on: bool) -> Result<(), Box<dyn Error>> {
+    let test = std::env::var_os("LIMIT_AKIS_DIR").is_some();
+    let label = if test { "dev.limit-akis.saat-test" } else { "dev.limit-akis.saat" };
+    let file = home().join("Library/LaunchAgents").join(format!("{label}.plist"));
+    let bin = Some(root().join("bin/limit-akis")).filter(|b| b.exists()).map_or_else(std::env::current_exe, Ok)?;
+    let esc = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;");
+    let env: String = ["LIMIT_AKIS_DIR", "LIMIT_AKIS_QUIET", "LIMIT_AKIS_SOCKET"].iter()
+        .filter_map(|k| Some(format!("<key>{k}</key><string>{}</string>", esc(&std::env::var(k).ok()?)))).collect();
+    let plist = format!(r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>{label}</string>
+<key>ProgramArguments</key><array><string>{}</string><string>calistir</string><string>--saat</string></array>
+<key>EnvironmentVariables</key><dict>{env}</dict>
+<key>StartInterval</key><integer>60</integer>
+<key>RunAtLoad</key><true/>
+</dict></plist>
+"#, esc(&bin.display().to_string()));
+    let now = fs::read_to_string(&file).ok();
+    if now.as_deref() == on.then_some(plist.as_str()) {
+        return Ok(());
+    }
+    // SAFETY: getuid her zaman başarılıdır.
+    let domain = format!("gui/{}", unsafe { libc::getuid() });
+    let launchctl = |args: &[&str]| Command::new("/bin/launchctl").args(args).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    if now.is_some() {
+        launchctl(&["bootout", &format!("{domain}/{label}")])?;
+        fs::remove_file(&file)?;
+    }
+    if on {
+        fs::create_dir_all(file.parent().ok_or("klasör yok")?)?;
+        fs::write(&file, plist)?;
+        if !launchctl(&["bootstrap", &domain, &file.display().to_string()])?.success() {
+            fs::remove_file(&file)?;
+            return Err("launchd zamanlayıcıyı almadı".into());
+        }
+    }
+    Ok(())
 }
 
 pub fn install(on: bool) -> Result<(), Box<dyn Error>> {
@@ -64,6 +107,7 @@ pub fn install(on: bool) -> Result<(), Box<dyn Error>> {
         fs::rename(&tmp, &f)?;
         println!("{}: {}", if on { "Hook eklendi" } else { "Hook kaldırıldı" }, f.display());
     }
+    clock(on && store::flows()?.iter().any(Flow::scheduled))?;
     if on {
         println!("Panel: {} panel", bin.display());
     }

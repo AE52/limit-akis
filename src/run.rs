@@ -63,18 +63,76 @@ pub fn detach(args: &[&str]) -> io::Result<()> {
     Ok(())
 }
 
-/// id verilirse yalnız o akış; yoksa limit tetiği: etkin akışların hepsi, bekleme süresi ve onayla.
-pub fn execute(id: Option<&str>) -> Result<(), Box<dyn Error>> {
+/// Akışı ne başlattı.
+pub enum Why<'a> {
+    Manual(&'a str),
+    Limit,
+    Event(&'a str),
+    Clock,
+}
+
+impl Why<'_> {
+    fn wants(&self, f: &Flow) -> io::Result<bool> {
+        let last = |file| Ok::<_, io::Error>(store::read(file, json!({}))?[&f.id].as_u64().unwrap_or(0));
+        let rested = |last| store::now().saturating_sub(last) >= f.cooldown_min * 60_000;
+        Ok(match self {
+            Why::Manual(id) => *id == f.id,
+            Why::Limit => f.enabled && rested(last("triggered.json")?),
+            Why::Event(name) => !name.is_empty() && *name == f.event && rested(last("triggered.json")?),
+            Why::Clock => f.scheduled() && clock_due(f, last("clock.json")?, store::now()),
+        })
+    }
+
+    fn accepted(&self, f: &Flow) -> io::Result<bool> {
+        let (file, why) = match self {
+            Why::Manual(_) => return Ok(true),
+            Why::Limit => ("triggered.json", "Claude Code limiti doldu."),
+            Why::Event(_) => ("triggered.json", "Beklenen olay geldi."),
+            Why::Clock => ("clock.json", "Akışın zamanı geldi."),
+        };
+        store::update(file, json!({}), |v| v[&f.id] = store::now().into())?;
+        Ok(!f.confirm || approve(&format!("{why} Akış çalışsın mı?\n\n{}", f.name)))
+    }
+}
+
+pub fn clock_due(f: &Flow, last: u64, now: u64) -> bool {
+    let every = f.every_min > 0 && now.saturating_sub(last) >= f.every_min * 60_000;
+    // Mac o saatte uykudaysa uyanınca çalışır.
+    let daily = f.daily_time().is_some_and(|(h, m)| (last + 1..=now).contains(&today_at(now, h, m)));
+    every || daily
+}
+
+/// now'ın yerel gününde bu saat (ms).
+pub fn today_at(now: u64, hour: i32, min: i32) -> u64 {
+    let secs = (now / 1000) as libc::time_t;
+    // SAFETY: tm düz veridir; iki işlev de yalnız verilen yerlere yazar.
+    unsafe {
+        let mut t: libc::tm = std::mem::zeroed();
+        libc::localtime_r(&secs, &mut t);
+        (t.tm_hour, t.tm_min, t.tm_sec, t.tm_isdst) = (hour, min, 0, -1);
+        libc::mktime(&mut t) as u64 * 1000
+    }
+}
+
+pub fn execute(why: Why) -> Result<(), Box<dyn Error>> {
+    // Kilitten önce bak: saat her dakika sorar, boş yere kilit tutmasın.
+    let mut any = false;
+    for f in store::flows()? {
+        any |= why.wants(&f)?;
+    }
+    if !any {
+        return Ok(());
+    }
     let Some(_lock) = store::lock()? else { return Ok(()) };
     store::clear_stop();
     // Uzun döngülerde Mac boşta uykuya geçmesin; bu süreç bitince caffeinate de biter.
     let _ = Command::new("/usr/bin/caffeinate").args(["-i", "-w", &std::process::id().to_string()]).stdout(Stdio::null()).spawn();
     for f in store::flows()? {
-        if id.map_or(!f.enabled, |id| id != f.id) || (id.is_none() && !due(&f)?) {
-            continue;
-        }
         if store::stop_asked() {
             break;
+        }
+        if !why.wants(&f)? || !why.accepted(&f)? {
+            continue;
         }
         let o = run_flow(&Bridge { profile: f.profile.clone() }, &Live { flow: &f.id, wrote: Cell::new(None) }, &f);
         if !o.out.is_empty() {
@@ -93,15 +151,6 @@ pub fn execute(id: Option<&str>) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn due(f: &Flow) -> io::Result<bool> {
-    let last = store::read("triggered.json", json!({}))?[&f.id].as_u64().unwrap_or(0);
-    if store::now().saturating_sub(last) < f.cooldown_min * 60_000 {
-        return Ok(false);
-    }
-    store::update("triggered.json", json!({}), |v| v[&f.id] = store::now().into())?;
-    Ok(!f.confirm || approve(&format!("Claude Code limiti doldu. Akış çalışsın mı?\n\n{}", f.name)))
-}
-
 /// StopFailure girdisi: geçici sunucu yoğunluğu da rate_limit sayılır, onu ele.
 pub fn is_usage_limit(input: &Value) -> bool {
     let said = format!("{} {}", input["last_assistant_message"], input["error_details"]).to_lowercase();
@@ -112,7 +161,7 @@ pub fn is_usage_limit(input: &Value) -> bool {
 pub fn trigger() -> Result<(), Box<dyn Error>> {
     let input: Value = serde_json::from_reader(io::stdin().lock())?;
     if is_usage_limit(&input) && store::flows()?.iter().any(|f| f.enabled) {
-        detach(&["calistir"])?;
+        detach(&["calistir", "--limit"])?;
     }
     Ok(())
 }

@@ -2,7 +2,7 @@
 //! cargo test --test chrome -- --ignored --nocapture   (SHOTS=klasör: ekran görüntülerini yazar)
 
 use std::io::{BufRead, BufReader, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread::{sleep, spawn};
@@ -79,24 +79,126 @@ fn site(asked: Arc<Mutex<Vec<String>>>) -> String {
     base
 }
 
-#[test]
-#[ignore = "açık Chrome ve Rustca Chrome Köprüsü ister"]
-fn panel_records_and_runs_loops() {
-    let dir = std::env::temp_dir().join(format!("limit-akis-test-{}", std::process::id()));
-    let asked = Arc::new(Mutex::new(vec![]));
-    let base = site(asked.clone());
-    let cmd = || { let mut c = Command::new(BIN); c.env("LIMIT_AKIS_DIR", &dir).env("LIMIT_AKIS_QUIET", "1"); c };
-    let mut child = cmd().args(["panel", "--url"]).stdout(Stdio::piped()).spawn().unwrap();
+fn command(dir: &Path) -> Command {
+    let mut c = Command::new(BIN);
+    c.env("LIMIT_AKIS_DIR", dir).env("LIMIT_AKIS_QUIET", "1");
+    c
+}
+
+fn start(name: &str) -> (Panel, PathBuf) {
+    let dir = std::env::temp_dir().join(format!("limit-akis-test-{name}-{}", std::process::id()));
+    let mut child = command(&dir).args(["panel", "--url"]).stdout(Stdio::piped()).spawn().unwrap();
     let mut url = String::new();
     BufReader::new(child.stdout.take().unwrap()).read_line(&mut url).unwrap();
     let b = Bridge { profile: String::new() };
     let tab = b.call("open", json!({"url": url.trim()})).unwrap()["tab"].as_i64().unwrap();
     let p = Panel { b, tab, child };
-    let data = |f: &str| -> Value { serde_json::from_slice(&std::fs::read(dir.join("data").join(f)).unwrap()).unwrap() };
-
-    // Sayfa sayfa gez; her satırın adını kaydet, ayrıntısına gir, fiyatını al, geri dön.
     p.until("$('profile').options.length>0");
     p.idle();
+    (p, dir)
+}
+
+fn read(dir: &Path, f: &str) -> Value {
+    std::fs::read(dir.join("data").join(f)).map_or(Value::Null, |b| serde_json::from_slice(&b).unwrap())
+}
+
+fn runs(dir: &Path) -> usize { read(dir, "runs.json").as_array().map_or(0, Vec::len) }
+
+fn wait_runs(dir: &Path, n: usize) {
+    let end = Instant::now() + Duration::from_secs(40);
+    while runs(dir) < n {
+        assert!(Instant::now() < end, "{n}. çalışma gelmedi");
+        sleep(Duration::from_millis(200));
+    }
+    assert_eq!(read(dir, "runs.json")[0]["ok"], true, "{}", read(dir, "runs.json")[0]);
+}
+
+#[test]
+#[ignore = "açık Chrome ve Rustca Chrome Köprüsü ister"]
+fn ai_written_flow_imports_and_runs_by_event_and_clock() {
+    let asked = Arc::new(Mutex::new(vec![]));
+    let base = site(asked.clone());
+    let (p, dir) = start("ai");
+    let paste = |text: &str| p.js(&format!("$('ai').open=true,$('aij').value={},1", json!(text)));
+
+    paste(r#"Tabii! ```json {"name":"x","url":"https://a","steps":[{"type":"click","metin":"b"}]} ```"#);
+    p.press("$('ain')");
+    assert!(p.js("$('aie').textContent").as_str().unwrap().contains("steps[0]"), "hata yeri görünmeli");
+    p.shot("yapay-zeka.png");
+
+    let flow = json!({"name": "AI akışı", "url": base, "steps": [
+        {"type": "forList", "items": "elma;1\nçam;2", "steps": [
+            {"type": "type", "text": "Arama", "value": "{{oge.1}}", "clear": true, "submit": true},
+            {"type": "waitText", "text": "Bulundu"}, {"type": "click", "text": "Liste"}]},
+        {"type": "while", "cond": {"kind": "exists", "value": "#sonraki", "wait": 1}, "max": 9, "steps": [{"type": "click", "text": "Sonraki sayfa"}]},
+        {"type": "forEach", "selector": "tbody tr", "steps": [
+            {"type": "save", "selector": "td", "item": true, "name": "ad"}, {"type": "click", "text": "Ayrıntı", "item": true},
+            {"type": "save", "selector": "#fiyat", "name": "fiyat"}, {"type": "back"}]}]});
+    paste(&format!("İşte akışın:\n```json\n{flow}\n```\nBaşka bir şey lazım mı?"));
+    p.press("$('ain')");
+    p.js("cur.profile='',save(),1");
+    p.press("$('run')");
+    wait_runs(&dir, 1);
+    let r = read(&dir, "results.json");
+    let r = r.as_object().unwrap().values().next().unwrap();
+    assert_eq!((&r["ad"], &r["fiyat"]), (&json!(["Ürün 5", "Ürün 6"]), &json!(["50 TL", "60 TL"])));
+    assert_eq!(*asked.lock().unwrap(), ["elma", "%C3%A7am"]);
+
+    // Prompt: iş ve akış var, yazılan değerler yok; dönüşte değerler yerine gelir.
+    p.js("$('job').value='Şunu yap',$('aif').checked=true,window.P=null,prompt_().then(t=>P=t),1");
+    p.until("!!P");
+    let prompt = p.js("P").as_str().unwrap().to_string();
+    assert!(prompt.contains("Şunu yap") && prompt.contains("[[gizli:1]]") && !prompt.contains("elma;1"));
+    let back = prompt.rsplit("```json").next().unwrap().to_string();
+    paste(&back);
+    p.press("$('air')");
+    assert_eq!(p.js("[S.flows.length,cur.steps[0].items]"), json!([1, "elma;1\nçam;2"]));
+
+    // Sayfa yapısı: liste ve alanlar var, sayılar gizli.
+    let t = p.b.call("open", json!({"url": base})).unwrap()["tab"].clone();
+    let o = p.b.call("eval", json!({"tab": t, "js": format!("{}.outline()", include_str!("../src/page.js"))})).unwrap();
+    let o: String = serde_json::from_str(o["value"].as_str().unwrap()).unwrap();
+    p.b.call("close", json!({"tab": t})).unwrap();
+    assert!(o.contains("tbody > tr  ×2") && o.contains(r#"input[name="q"]"#) && o.contains("Ürün 0") && !o.contains("Ürün 1"), "{o}");
+
+    // Olay adı ve saat: ikisi de sormadan çalışacak şekilde.
+    p.js("$('confirm').checked=false,$('confirm').onchange(),$('event').value='yedek-bitti',$('event').onchange(),1");
+    p.idle();
+    sleep(Duration::from_millis(500));
+    assert!(command(&dir).args(["olay", "başka"]).status().unwrap().success());
+    assert!(command(&dir).args(["olay", "yedek-bitti"]).status().unwrap().success());
+    wait_runs(&dir, 2);
+    p.js("$('everyMin').value=1,$('everyMin').onchange(),1");
+    p.idle();
+    let plist = PathBuf::from(std::env::var("HOME").unwrap()).join("Library/LaunchAgents/dev.limit-akis.saat-test.plist");
+    let end = Instant::now() + Duration::from_secs(5);
+    while !plist.exists() { assert!(Instant::now() < end, "zamanlayıcı kurulmadı"); sleep(Duration::from_millis(100)) }
+    sleep(Duration::from_secs(1));
+    assert_eq!(runs(&dir), 2, "yeni kurulan zaman hemen başlatmamalı");
+    // Dakikayı beklemek yerine son çalışmayı geriye al ve launchd'yi dürt.
+    std::fs::write(dir.join("data/clock.json"), "{}").unwrap();
+    let uid = Command::new("/usr/bin/id").arg("-u").output().unwrap();
+    let job = format!("gui/{}/dev.limit-akis.saat-test", String::from_utf8_lossy(&uid.stdout).trim());
+    assert!(Command::new("/bin/launchctl").args(["kickstart", &job]).status().unwrap().success());
+    wait_runs(&dir, 3);
+    p.js("$('everyMin').value=0,$('everyMin').onchange(),1");
+    p.idle();
+    sleep(Duration::from_secs(1));
+    assert!(!plist.exists(), "zaman kalmayınca zamanlayıcı silinmeli");
+    drop(p);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+#[ignore = "açık Chrome ve Rustca Chrome Köprüsü ister"]
+fn panel_records_and_runs_loops() {
+    let asked = Arc::new(Mutex::new(vec![]));
+    let base = site(asked.clone());
+    let (p, dir) = start("panel");
+    let cmd = || command(&dir);
+    let data = |f: &str| read(&dir, f);
+
+    // Sayfa sayfa gez; her satırın adını kaydet, ayrıntısına gir, fiyatını al, geri dön.
     p.press("$('new')");
     p.js(&format!("cur.profile='',$('name').value='Fiyatları topla',$('name').onchange(),$('url').value='{base}/',$('url').onchange(),1"));
     p.idle();
@@ -120,7 +222,7 @@ fn panel_records_and_runs_loops() {
     p.press("document.querySelector('[data-a=save]')");
     p.add("back");
     // Döngüden sonra, "sonraki sayfa" varsa tıkla.
-    p.press("[...document.querySelectorAll('.dest')].at(-2)");
+    p.press("[...document.querySelectorAll('#root .dest')].at(-2)");
     p.mark(60, 200);
     p.press("document.querySelector('[data-a=if]')");
     p.mark(60, 200);

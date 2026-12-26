@@ -1,6 +1,6 @@
 # Limit Akış
 
-Claude Code kullanım limitin dolunca, kendi Chrome'unda önceden tanımladığın adımları çalıştırır. Adımları bir URL ve ekran görüntüsü üzerinde işaretleyerek tanımlarsın. Çalışırken yapay zekâ kullanılmaz; veriler yalnız senin Mac'inde kalır.
+Kendi Chrome'unda önceden tanımladığın adımları ve döngüleri çalıştırır: Claude Code limitin dolunca, belirli saatte, belirli aralıkla ya da başka bir program haber verince. Adımları ekran görüntüsü üzerinde işaretleyerek tanımlarsın ya da istediğin yapay zekâya yazdırırsın. Çalışırken yapay zekâ kullanılmaz; veriler yalnız senin Mac'inde kalır.
 
 ![Çalışan akış](docs/calisirken.png)
 
@@ -21,6 +21,8 @@ cargo run --release -- kur
 | Komut | |
 | :- | :- |
 | `limit-akis panel` | Paneli açar |
+| `limit-akis prompt` | Yapay zekâya verilecek promptu yazar (`\| pbcopy` ile kopyala) |
+| `limit-akis olay AD` | Olay adı `AD` olan akışları başlatır |
 | `limit-akis dur` | Çalışan akışı durdurur |
 | `limit-akis kur` / `kaldir` | Hook'u ekler / kaldırır |
 
@@ -31,7 +33,26 @@ cargo run --release -- kur
 1. Yeni akış oluştur, Chrome profilini ve adresi seç, **Aç ve ekran görüntüsü al**'a bas.
 2. Görüntüde bir yere tıkla, ne yapılacağını seç. Adım Chrome'da da uygulanır ve yeni görüntü gelir. Gönderme ya da ödeme gibi bir adımı eklerken "Eklerken Chrome'da da uygula"yı kapat.
 3. **Buraya ekle** ile yeni adımların hangi döngünün içine gireceğini seç.
-4. **Şimdi dene** ile çalıştır, sonra **Limit bitince çalışsın**'ı işaretle.
+4. **Şimdi dene** ile çalıştır, sonra **Ne zaman?** satırından tetikleyiciyi seç.
+
+### Ne zaman çalışır
+
+| Tetikleyici | |
+| :- | :- |
+| Claude Code limiti dolunca | `StopFailure` hook'u ile |
+| Her N dakikada bir / her gün saatinde | Böyle bir akış varken dakikada bir bakan LaunchAgent (`dev.limit-akis.saat`) kurulur, kalmayınca silinir. Mac o saatte uykudaysa uyanınca çalışır |
+| Olay adı | Herhangi bir betik, Kısayol ya da araç `~/.limit-akis/bin/limit-akis olay AD` der |
+
+### Yapay zekâya yazdırma
+
+![Yapay zekâ](docs/yapay-zeka.png)
+
+Paneldeki **Yapay zekâya yazdır** bölümünde işi anlat, promptu kopyala, ChatGPT, Gemini, Claude gibi bir sohbete yapıştır ve gelen cevabı panele geri koy. Promptun tamamı: [PROMPT.md](PROMPT.md).
+
+- Hatalı JSON eklenmez; hataların yeri listelenir ve **Hataları kopyala** ile sohbete geri verilir.
+- "Seçili akışı da ekle" yazdığın değerleri ve listeleri `[[gizli:1]]` diye gizler, cevap gelince yerine koyar. Adresler ve aranan metinler gizlenmez.
+- "Açık sayfanın yapısını da ekle" (kayıt sırasında) seçicileri, düğme adlarını ve listelerin ilk öğesini ekler. Rakamlar ve e-postalar silinir ama sayfadaki adlar kalabilir; göndermeden önce bak.
+- İçe aktarılan akış, tetikleyicisi olsa bile önce sana sorar.
 
 ### Döngüler
 
@@ -60,7 +81,7 @@ Hata yeri `1[2].3` gibi yazılır: 1. adımdaki döngünün 2. turunda 3. adım.
 - Akışlar ve kaydedilen metinler `~/.limit-akis/data` içindedir (yalnız senin kullanıcın okuyabilir, **şifreli değildir**). Akışa şifre yazma; siteye Chrome'da önceden giriş yap.
 - Ekran görüntüleri diske yazılmaz. Çalışma kaydında yalnız adım yolu ve hata kodu bulunur.
 - Panel yalnız `127.0.0.1`'i dinler ve her açılışta yeni bir anahtar ister.
-- Limit tetiği varsayılan olarak önce sorar ve aynı akışı en fazla saatte bir çalıştırır.
+- Otomatik tetikler varsayılan olarak önce sorar. Limit ve olay aynı akışı en fazla saatte bir çalıştırır (değiştirilebilir).
 
 ## Sınırlar
 

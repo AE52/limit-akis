@@ -109,14 +109,16 @@ impl<'a> Engine<'a> {
     }
 
     /// Hedefi bulup işaretler; köprüye verilecek yer bilgisini döndürür.
-    fn locate(&self, t: &Target) -> Result<Value, End> {
-        let Some(selector) = &t.selector else {
+    fn locate(&self, t: &Target, field: bool) -> Result<Value, End> {
+        // Yaz adımı bir alan arar, ötekiler herhangi bir öğe.
+        let text = if t.selector.is_none() { t.text.as_deref() } else { None };
+        if t.selector.is_none() && text.is_none() {
             return match (t.x, t.y) {
                 (Some(x), Some(y)) => Ok(json!({"x": x, "y": y})),
                 _ => Err(End::Fail("element_not_found")),
             };
         };
-        let args = json!([self.chain_for(t.item)?, selector]);
+        let args = json!([self.chain_for(t.item)?, t.selector, text, field]);
         let mut hidden = false;
         let found = self.poll(self.patience, || {
             let r = self.js("mark", args.clone())?;
@@ -230,14 +232,14 @@ impl<'a> Engine<'a> {
     fn step(&mut self, s: &Step, path: &str) -> Done {
         match s {
             Step::Click { target } => {
-                let at = self.locate(target)?;
+                let at = self.locate(target, false)?;
                 self.call("click", at)?;
                 self.rest(Duration::from_millis(500))?;
                 self.loaded()
             }
             Step::Type { target, value, clear, submit } => {
                 let text = self.fill(value, false)?;
-                let at = self.locate(target)?;
+                let at = self.locate(target, true)?;
                 if at["js"] == true {
                     self.js("focus", json!([]))?;
                 } else {
@@ -251,10 +253,10 @@ impl<'a> Engine<'a> {
                 Ok(())
             }
             Step::Save { target, name } => {
-                if target.selector.is_none() {
+                if target.selector.is_none() && target.text.is_none() {
                     return Err(End::Fail("element_not_found"));
                 }
-                self.locate(target)?;
+                self.locate(target, false)?;
                 let r = self.call("text", json!({"selector": MARKED, "links": false, "fields": false}))?;
                 let text = r["text"].as_str().unwrap_or_default().trim().to_string();
                 self.vars.insert(name.clone(), text.clone());
@@ -362,6 +364,11 @@ fn percent(s: &str) -> String {
 }
 
 pub fn run_flow(browser: &dyn Browser, host: &dyn Host, flow: &Flow) -> Outcome {
+    // İçe aktarılan akışta doldurulmamış yer varsa hiç başlama.
+    let text = serde_json::to_string(&flow.steps).unwrap_or_default();
+    if text.contains("DOLDUR:") || text.contains("[[gizli:") {
+        return Outcome { step: "0".into(), code: "needs_value", ..Outcome::default() };
+    }
     let tab = match browser.call("open", json!({"url": flow.url})) {
         Ok(r) => r["tab"].as_i64().unwrap_or_default(),
         Err(e) => return Outcome { step: "0".into(), code: code_of(&e), ..Outcome::default() },
