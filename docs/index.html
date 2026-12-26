@@ -37,8 +37,8 @@
  "description": "Kendi Chrome’unda adımları ve döngüleri çalıştırır: Claude Code limiti dolunca ya da yenilenince, saatinde veya bir olayla. Çalışırken yapay zekâ kullanmaz.",
  "inLanguage": "tr",
  "applicationCategory": "UtilitiesApplication",
- "operatingSystem": "macOS, Linux",
- "softwareRequirements": "Google Chrome ve Rustca Chrome Köprüsü eklentisi (indirmeye dahil değildir)",
+ "operatingSystem": "macOS, Linux, Windows",
+ "softwareRequirements": "Google Chrome 120 veya üstü",
  "downloadUrl": "https://github.com/AE52/limit-akis/releases/latest",
  "releaseNotes": "https://github.com/AE52/limit-akis/blob/main/CHANGELOG.md",
  "screenshot": "https://ae52.github.io/limit-akis/calisirken.png",
@@ -57,7 +57,7 @@
    "name": "Eklenti indirmenin içinde mi?",
    "acceptedAnswer": {
     "@type": "Answer",
-    "text": "Hayır. Rustca Chrome Köprüsü ayrı bir eklentidir; ne indirilen dosyada ne de kaynak deposunda vardır. Kurulu ve açık değilse hiçbir akış çalışmaz."
+    "text": "Evet. Kurulumdan sonra panel klasörünü gösterir; chrome://extensions sayfasına bir kez sürüklersin. Yalnız kendi açtığı sekmelere dokunur."
    }
   },
   {
@@ -105,7 +105,7 @@
    "name": "Windows ve Linux’ta çalışıyor mu?",
    "acceptedAnswer": {
     "@type": "Answer",
-    "text": "Linux derlemesi 0.8.0 ile yeni geldi ve gerçek bilgisayarda henüz denenmedi. Windows’ta program açılır ama akış çalıştıramaz: Rustca, Chrome köprüsünü orada henüz açmıyor."
+    "text": "Evet. Bütün hazır setler Windows ve Linux’ta otomatik testte gerçek tarayıcıyla çalışır. İkisi de yenidir ve günlük kullanımda henüz denenmedi."
    }
   },
   {
@@ -138,7 +138,7 @@
 <h1>Tarayıcıdaki tekrar eden işi kendi Chrome’unda, zamanı gelince yapar.</h1>
 <p class="lead">Adımları ve döngüleri bir kez tanımlarsın. Claude Code limiti dolunca ya da yenilenince, belirlediğin saatte veya bir olayla çalışırlar. Çalışırken yapay zekâ kullanılmaz.</p>
 <div class="go"><a class="btn" href="#indir">İndir</a><a href="https://github.com/AE52/limit-akis">Kaynak kodu GitHub’da</a></div>
-<p class="need"><strong>Önce bunu bil:</strong> Rustca Chrome Köprüsü eklentisi gerekir. İndirilen dosyayla gelmez, kaynak deposunda da yoktur. Kurulu ve açık değilse hiçbir akış çalışmaz.</p>
+<p class="need"><strong>Eklentisi içinde:</strong> Chrome eklentisi programla gelir, bir kez yüklersin. Yalnız kendi açtığı sekmelere dokunur.</p>
 </div>
 <figure>
 <div class="flow" role="group" aria-label="Örnek akış: üç sayfadaki her ürünün adını ve fiyatını topla">
@@ -250,7 +250,7 @@
 <div><h2>Gerekenler</h2>
 <p>Program tek başına yetmez; yanında bunlar gerekir:</p>
 <dl>
-<dt>Rustca Chrome Köprüsü eklentisi</dt><dd>Kurulu ve açık olmalı. İndirmeye dahil değildir.</dd>
+<dt>Limit Akış eklentisi</dt><dd>Programla gelir. Panel, Chrome’a nasıl yükleneceğini gösterir.</dd>
 <dt>Google Chrome</dt><dd>Akış çalışırken bilgisayar ve Chrome açık olmalı. Sitelere önceden giriş yaparsın.</dd>
 <dt>Claude Code</dt><dd>Yalnız limit tetikleyicileri için.</dd>
 </dl></div>
@@ -260,7 +260,7 @@
 <thead><tr><td></td><th scope="col">macOS</th><th scope="col">Linux</th><th scope="col">Windows</th></tr></thead>
 <tbody>
 <tr><th scope="row">İşlemci</th><td>arm64 (Apple Silicon), x86_64 (Intel)</td><td>x86_64, arm64</td><td>x86_64</td></tr>
-<tr><th scope="row">Durum</th><td>Geliştirildiği ve denendiği sistem</td><td>Yeni; gerçek bilgisayarda henüz denenmedi</td><td>Akış çalıştırmaz: Rustca, Windows’ta Chrome köprüsünü henüz açmıyor</td></tr>
+<tr><th scope="row">Durum</th><td>Geliştirildiği ve denendiği sistem</td><td>Otomatik testten geçer; günlük kullanımda denenmedi</td><td>Otomatik testten geçer; günlük kullanımda denenmedi</td></tr>
 <tr><th scope="row">Kurulum</th><td><code>./limit-akis kur</code></td><td><code>./limit-akis kur</code></td><td><code>.\limit-akis.exe kur</code></td></tr>
 </tbody>
 </table></div>
@@ -269,13 +269,13 @@
 <section id="sorular"><div class="w">
 <h2>Sorular</h2>
 <div class="faq">
-<div><h3>Eklenti indirmenin içinde mi?</h3><p>Hayır. Rustca Chrome Köprüsü ayrı bir eklentidir; ne indirilen dosyada ne de kaynak deposunda vardır. Kurulu ve açık değilse hiçbir akış çalışmaz.</p></div>
+<div><h3>Eklenti indirmenin içinde mi?</h3><p>Evet. Kurulumdan sonra panel klasörünü gösterir; chrome://extensions sayfasına bir kez sürüklersin. Yalnız kendi açtığı sekmelere dokunur.</p></div>
 <div><h3>Claude Code kullanmıyorum, işime yarar mı?</h3><p>Evet. Limit tetikleyicileri dışında her şey Claude Code olmadan da çalışır: saat, aralık, olay ve elle başlatma.</p></div>
 <div><h3>Claude limitimi artırır ya da aşar mı?</h3><p>Hayır. Limite dokunmaz; yalnız limit dolunca ya da yenilenince senin tanımladığın adımları başlatır.</p></div>
 <div><h3>Çalışırken yapay zekâ kullanıyor mu?</h3><p>Hayır. Program yazılı adımları sırayla uygular. Yapay zekâyı istersen yalnız akışı yazdırmak ya da düzelttirmek için kullanırsın.</p></div>
 <div><h3>Bilgisayar uykudaysa ne olur?</h3><p>Akış o sırada çalışmaz. Her gün belirli saatte çalışan akış, bilgisayar aynı gün uyanınca başlar. Bilgisayar ve Chrome açık olmalıdır.</p></div>
 <div><h3>Parola, CAPTCHA ve iki adımlı doğrulama?</h3><p>Siteye Chrome’da önceden kendin giriş yaparsın. CAPTCHA ve iki adımlı doğrulama geçilmez. Kayıtlar şifreli olmadığı için akışa parola yazma.</p></div>
-<div><h3>Windows ve Linux’ta çalışıyor mu?</h3><p>Linux derlemesi 0.8.0 ile yeni geldi ve gerçek bilgisayarda henüz denenmedi. Windows’ta program açılır ama akış çalıştıramaz: Rustca, Chrome köprüsünü orada henüz açmıyor.</p></div>
+<div><h3>Windows ve Linux’ta çalışıyor mu?</h3><p>Evet. Bütün hazır setler Windows ve Linux’ta otomatik testte gerçek tarayıcıyla çalışır. İkisi de yenidir ve günlük kullanımda henüz denenmedi.</p></div>
 <div><h3>Anthropic’in ürünü mü?</h3><p>Hayır. Bağımsız bir projedir; Anthropic ile bağlantısı yoktur.</p></div>
 </div>
 </div></section>

@@ -4,7 +4,7 @@
 
 Kendi Chrome'unda önceden tanımladığın adımları ve döngüleri çalıştırır: Claude Code limitin dolunca, belirli saatte, belirli aralıkla ya da başka bir program haber verince. Adımları ekran görüntüsü üzerinde işaretleyerek tanımlarsın ya da istediğin yapay zekâya yazdırırsın. Çalışırken yapay zekâ kullanılmaz; akışların ve kaydettiklerin yalnız senin bilgisayarında kalır.
 
-> **Önce bunu bil:** Program Chrome'u **Rustca Chrome Köprüsü** eklentisiyle kullanır. Eklenti bu depoda değildir ve indirilen dosyanın içinden çıkmaz. Kurulu ve açık değilse hiçbir akış çalışmaz.
+Chrome eklentisi programın içinden çıkar; bir kez yüklemen yeterlidir ([nasıl](#chromea-bağla)). Eklenti yalnız kendi açtığı sekmelere dokunur ve hiçbir sunucuya bağlanmaz.
 
 [Site](https://ae52.github.io/limit-akis/) · [İndir](https://github.com/AE52/limit-akis/releases/latest) · [Değişiklikler](CHANGELOG.md)
 
@@ -12,8 +12,7 @@ Kendi Chrome'unda önceden tanımladığın adımları ve döngüleri çalışt�
 
 ## Gerekenler
 
-- Google Chrome
-- Yüklü ve açık **Rustca Chrome Köprüsü** eklentisi (bu depoda değildir)
+- Google Chrome 120+
 - Limit tetikleyicileri için Claude Code. Saat ve olayla çalışan akışlar onsuz da çalışır.
 - Aşağıdaki tablodaki sistemlerden biri
 
@@ -24,11 +23,10 @@ Hazır dosyalar: **[son sürüm](https://github.com/AE52/limit-akis/releases/lat
 | | macOS | Linux | Windows |
 | :- | :- | :- | :- |
 | İşlemci | arm64 (Apple Silicon), x86_64 (Intel) | x86_64, arm64 | x86_64 |
-| Durum | Geliştirildiği ve denendiği sistem | Yeni; gerçek bilgisayarda henüz denenmedi | Akış çalıştırmaz: Rustca, Windows’ta Chrome köprüsünü henüz açmıyor |
+| Durum | Geliştirildiği ve denendiği sistem | Bütün hazır setler otomatik testte gerçek tarayıcıyla çalışır; günlük kullanımda henüz denenmedi | Linux ile aynı |
 | Kurulum | `./limit-akis kur` | `./limit-akis kur` | `.\limit-akis.exe kur` |
 | Paneli açma | `~/.limit-akis/bin/limit-akis panel` | `kur` komutunun yazdığı yol | `kur` komutunun yazdığı yol |
 | Saatli akışları başlatan | LaunchAgent (`dev.limit-akis.saat`) | systemd kullanıcı zamanlayıcısı, yoksa crontab | Görev Zamanlayıcı |
-| Eklentiye bağlantı | `~/.rustca/chrome-bridge.sock` | `~/.rustca/chrome-bridge.sock` | Yok |
 | Bildirim ve onay | Yerleşik | `notify-send` ve `zenity` ya da `kdialog` gerekir; yoksa onay verilmemiş sayılır | Yerleşik |
 | Orca hesap profilleri | Hook onlara da eklenir | Denenmedi | Denenmedi |
 
@@ -40,9 +38,24 @@ Kaynaktan derlemek için Rust 1.89+ gerekir:
 cargo run --release -- kur
 ```
 
+## Chrome'a bağla
+
+`kur` komutundan sonra bir kez:
+
+1. Chrome'da `chrome://extensions` sayfasını aç ve sağ üstten **Geliştirici modu**'nu aç.
+2. Panelde **Chrome eklentisi** → **Eklenti klasörünü göster**'e bas. Açılan `limit-akis-eklentisi` klasörünü o sayfanın üzerine sürükle.
+
+Panel bağlantıyı kendiliğinden fark eder. Birden çok Chrome profilin varsa eklentiyi her birine yükle; her akışta hangisinin kullanılacağını seçersin. Yeni sürümde `kur` eklentiyi de yeniler, yeniden yüklemen gerekmez. Eklentiyi simgesinden kapatabilirsin.
+
+Chrome, çalışan sekmede "hata ayıklamaya başladı" çubuğu gösterir; **İptal**'e basarsan o akış durur. Eklentinin e-posta izni yalnız paneldeki profil listesinde hangi hesabın olduğunu göstermek içindir.
+
+![Chrome'a bağla](docs/bagla.png)
+
+Bilgisayarında Rustca Chrome Köprüsü varsa o da kullanılabilir; gerekli değildir.
+
 ## Kurulum ne yapar
 
-`kur`, programı `.limit-akis/bin` klasörüne kopyalar ve Claude Code ayarlarına bir `StopFailure` (`rate_limit`) hook'u ekler: `~/.claude`, `CLAUDE_CONFIG_DIR` ve varsa Orca hesap profilleri. Değişen her ayarın yanında `.limit-akis-yedek` yedeği durur. `kaldir` hook'ları siler. Başka bir program hook'u silerse, açık Claude Code oturumu bir dakika içinde kendi ayarına geri ekler (`~/.limit-akis/onarim.log`); `kaldir` sonrasında eklenmez.
+`kur`, programı `.limit-akis/bin` klasörüne kopyalar ve Claude Code ayarlarına bir `StopFailure` (`rate_limit`) hook'u ekler: `~/.claude`, `CLAUDE_CONFIG_DIR` ve varsa Orca hesap profilleri. Değişen her ayarın yanında `.limit-akis-yedek` yedeği durur. Eklenti dosyalarını yazar ve programı Chrome'a tanıtır (`NativeMessagingHosts`; Windows'ta kullanıcının kayıt defteri). `kaldir` hook'ları ve bu tanıtımı siler; eklentiyi Chrome'dan sen kaldırırsın. Başka bir program hook'u silerse, açık Claude Code oturumu bir dakika içinde kendi ayarına geri ekler (`~/.limit-akis/onarim.log`); `kaldir` sonrasında eklenmez.
 
 | Komut | |
 | :- | :- |

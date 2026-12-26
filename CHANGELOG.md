@@ -2,6 +2,25 @@
 
 Önemli değişiklikler bu dosyada tutulur. Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenindedir. Kayıtlı ilk sürüm 0.2.0'dır.
 
+## [0.9.0] - 2026-12-27
+
+*English: the program now brings its own Chrome extension, so Rustca is no longer needed and flows run on Windows too.*
+
+### Eklendi
+
+- Programla gelen Chrome eklentisi. **Rustca Chrome Köprüsü artık gerekmez**; bağlıysa yine kullanılabilir. Eklenti yalnız kendi açtığı sekmelere dokunur.
+- Windows'ta akışlar çalışır. Otomatik testler Windows, Linux ve macOS'ta bütün hazır setleri gerçek tarayıcıyla dener.
+- Panelde "Chrome'a bağla": eklentinin nasıl yükleneceğini gösterir, bağlanınca kendiliğinden fark eder.
+
+### Düzeltildi
+
+- Arkada kalan sekmede "en alta kaydır" bazen sayfaya ulaşmıyordu; artık sayfanın kaydırma olayı beklenir.
+
+### Bilmen gereken
+
+- Eklentiyi bir kez elle yüklemen gerekir (`chrome://extensions`, Geliştirici modu).
+- Rustca profiliyle kayıtlı akışlar Rustca ile çalışmayı sürdürür. Yeni eklentiye geçmek için akışta Chrome profilini yeniden seç.
+
 ## [0.8.0] - 2026-12-26
 
 *English: Linux builds (untested on real machines), a Windows preview that cannot run flows yet because Rustca has no Chrome bridge there, a redesigned panel in Turkish and English, a website, an English README and ready-made downloads.*

@@ -594,6 +594,7 @@ fn panel_guides_until_the_extension_connects() {
     p.idle();
     assert!(p.js("$('lp').textContent").as_str().unwrap().ends_with("limit-akis-eklentisi"));
     p.until("$('ls').textContent.startsWith('Bağlantı bekleniyor')");
+    p.js("$('lp').textContent='~/.limit-akis/eklenti/limit-akis-eklentisi',1");
     p.shot("bagla.png");
     for f in std::fs::read_dir(real).unwrap().flatten().filter(|f| f.path().extension().is_some_and(|e| e == "json")) {
         std::fs::copy(f.path(), links.join(f.file_name())).unwrap();

@@ -4,7 +4,7 @@
 
 Runs steps and loops you have defined in advance, in your own Chrome: when your Claude Code limit runs out or resets, at a set time, at a set interval, or when another program signals it. You define the steps by pointing at things in a screenshot, or have any AI write them for you. No AI is used while a flow runs, and your flows and saved results stay on your computer. ("Akış" is Turkish for "flow".)
 
-> **Know this first:** the program drives Chrome through the **Rustca Chrome Köprüsü** (Rustca Chrome Bridge) extension. The extension is not in this repository and does not come with the download. Unless it is installed and switched on, no flow can run.
+The Chrome extension comes with the program; you load it once ([how](#connect-chrome)). It touches only the tabs it opens and connects to no server.
 
 [Website](https://ae52.github.io/limit-akis/en/) · [Download](https://github.com/AE52/limit-akis/releases/latest) · [Changelog](CHANGELOG.md) (Turkish, with an English line per version)
 
@@ -14,8 +14,7 @@ Command names and the screenshots here are in Turkish. Button names below are gi
 
 ## Requirements
 
-- Google Chrome
-- The **Rustca Chrome Köprüsü** extension, installed and switched on (not in this repository)
+- Google Chrome 120+
 - Claude Code, for the limit triggers only. Flows started by time or event work without it.
 - One of the systems in the table below
 
@@ -26,11 +25,10 @@ Ready-made builds: **[latest release](https://github.com/AE52/limit-akis/release
 | | macOS | Linux | Windows |
 | :- | :- | :- | :- |
 | Processor | arm64 (Apple Silicon), x86_64 (Intel) | x86_64, arm64 | x86_64 |
-| Status | Developed and tested here | New; not yet tried on a real machine | Cannot run flows: Rustca does not open its Chrome bridge on Windows yet |
+| Status | Developed and tested here | Every ready-made flow runs in a real browser in automated tests; not yet tried in daily use | Same as Linux |
 | Install | `./limit-akis kur` | `./limit-akis kur` | `.\limit-akis.exe kur` |
 | Open the panel | `~/.limit-akis/bin/limit-akis panel` | the path `kur` prints | the path `kur` prints |
 | What starts timed flows | LaunchAgent (`dev.limit-akis.saat`) | systemd user timer, otherwise crontab | Task Scheduler |
-| Link to the extension | `~/.rustca/chrome-bridge.sock` | `~/.rustca/chrome-bridge.sock` | none |
 | Notifications and approval | built in | needs `notify-send` and `zenity` or `kdialog`; without them approval counts as refused | built in |
 | Orca account profiles | the hook is added to them too | untried | untried |
 
@@ -42,9 +40,22 @@ Building from source needs Rust 1.89+:
 cargo run --release -- kur
 ```
 
+## Connect Chrome
+
+Once, after `kur`:
+
+1. Open `chrome://extensions` in Chrome and turn on **Developer mode** at the top right.
+2. In the panel press **Chrome extension** → **Show the extension folder**. Drag the `limit-akis-eklentisi` folder that appears onto that page.
+
+The panel notices the connection by itself. If you use several Chrome profiles, load the extension in each; every flow lets you choose one. `kur` also updates the extension with each new version, so you do not load it again. You can switch it off from its icon.
+
+Chrome shows a "started debugging" bar on a tab while it is being used; pressing **Cancel** there stops that flow. The email permission is only for showing which account each profile in the panel belongs to.
+
+If you happen to have Rustca Chrome Köprüsü on your computer, that works too; it is not required.
+
 ## What installing does
 
-`kur` copies the program into the `.limit-akis/bin` folder and adds a `StopFailure` (`rate_limit`) hook to your Claude Code settings: `~/.claude`, `CLAUDE_CONFIG_DIR` and any Orca account profiles. Each settings file it changes gets a `.limit-akis-yedek` backup beside it. `kaldir` removes the hooks. If another program deletes the hook, an open Claude Code session puts it back in its own settings within a minute (`~/.limit-akis/onarim.log`); after `kaldir` it is not put back.
+`kur` copies the program into the `.limit-akis/bin` folder and adds a `StopFailure` (`rate_limit`) hook to your Claude Code settings: `~/.claude`, `CLAUDE_CONFIG_DIR` and any Orca account profiles. Each settings file it changes gets a `.limit-akis-yedek` backup beside it. It writes the extension files and registers the program with Chrome (`NativeMessagingHosts`; the user registry on Windows). `kaldir` removes the hooks and that registration; you remove the extension from Chrome yourself. If another program deletes the hook, an open Claude Code session puts it back in its own settings within a minute (`~/.limit-akis/onarim.log`); after `kaldir` it is not put back.
 
 | Command | |
 | :- | :- |
