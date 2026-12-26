@@ -132,3 +132,40 @@ fn clock_registers_a_scheduled_task() {
     h.ok("kur");
     assert!(!there(), "görev kaldı");
 }
+
+/// Eklentiyi taklit eder: programı Chrome gibi başlatır, çağrıya cevap verir.
+#[test]
+fn extension_host_answers_only_callers_with_the_key() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpStream;
+    let h = Home::new("kopru");
+    let manifest: Value = serde_json::from_str(include_str!("../eklenti/manifest.json")).unwrap();
+    assert_eq!(manifest["version"], env!("CARGO_PKG_VERSION"), "eklenti yeni sürümü buradan anlar");
+    let send = |to: &mut dyn Write, v: Value| { let b = v.to_string(); to.write_all(&(b.len() as u32).to_ne_bytes()).unwrap(); to.write_all(b.as_bytes()).unwrap(); to.flush().unwrap() };
+    let get = |from: &mut dyn Read| { let mut n = [0; 4]; from.read_exact(&mut n).unwrap(); let mut b = vec![0; u32::from_ne_bytes(n) as usize]; from.read_exact(&mut b).unwrap(); serde_json::from_slice::<Value>(&b).unwrap() };
+    let mut c = h.run(BIN.as_ref(), limit_akis::host::ORIGIN).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let (mut to, mut from) = (c.stdin.take().unwrap(), c.stdout.take().unwrap());
+    send(&mut to, json!({"type": "hello", "id": "la-1", "email": "a@ornek.com"}));
+    assert_eq!(get(&mut from)["type"], "ready");
+    let file = h.0.join("kok/kopru/la-1.json");
+    let r: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    #[cfg(unix)]
+    { use std::os::unix::fs::PermissionsExt; assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600); }
+    let dial = |key: &str| { let mut s = BufReader::new(TcpStream::connect(("127.0.0.1", r["port"].as_u64().unwrap() as u16)).unwrap()); s.get_mut().write_all(format!("{key}\n").as_bytes()).unwrap(); let mut l = String::new(); let _ = s.read_line(&mut l); (s, l) };
+    // Bir web sayfasının isteği ve yanlış anahtar: cevapsız kapanır.
+    assert_eq!(dial("POST / HTTP/1.1").1, "");
+    assert_eq!(dial(&"0".repeat(64)).1, "");
+    let (mut s, proof) = dial(r["key"].as_str().unwrap());
+    assert_eq!(proof.trim(), r["proof"].as_str().unwrap());
+    s.get_mut().write_all(b"{\"method\":\"open\",\"params\":{\"url\":\"u\"}}\n").unwrap();
+    let ask = get(&mut from);
+    assert_eq!((&ask["method"], &ask["params"]["url"]), (&json!("open"), &json!("u")));
+    send(&mut to, json!({"type": "result", "id": ask["id"], "result": {"tab": 7}}));
+    let mut l = String::new();
+    s.read_line(&mut l).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&l).unwrap(), json!({"result": {"tab": 7}}));
+    // Chrome kapanınca süreç biter, kaydı kalmaz.
+    drop(to);
+    assert!(c.wait().unwrap().success());
+    assert!(!file.exists());
+}

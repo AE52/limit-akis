@@ -42,7 +42,7 @@ pub fn home() -> PathBuf {
     std::env::var_os("USERPROFILE").map(PathBuf::from).expect("USERPROFILE tanımlı değil")
 }
 
-/// Rustca, köprüyü Windows'ta açmaz: bağlanılacak bir uç yok.
+/// Rustca, köprüyü Windows'ta açmaz; orada yalnız kendi eklentimiz vardır.
 pub fn bridge(_: &Path, _: Duration) -> io::Result<io::Empty> {
     Err(io::ErrorKind::Unsupported.into())
 }
@@ -228,5 +228,24 @@ pub fn clock(label: &str, bin: &Path, on: bool) -> Result<(), Box<dyn Error>> {
         schtasks(&["/Delete".as_ref(), "/F".as_ref(), "/TN".as_ref(), name.as_ref()])?;
         fs::remove_file(&file)?;
     }
+    Ok(())
+}
+
+/// Kayıt dosyası kökte durur; tarayıcılar yerini kayıt defterinden (yalnız bu kullanıcı) öğrenir.
+pub fn native_host(name: &str, text: Option<&str>) -> io::Result<()> {
+    let file = root().join(format!("{name}.json"));
+    if let Some(t) = text {
+        fs::write(&file, t)?;
+    }
+    for browser in [r"Google\Chrome", "Chromium", r"Microsoft\Edge"] {
+        let key = format!(r"HKCU\Software\{browser}\NativeMessagingHosts\{name}");
+        let mut c = Command::new(system("reg.exe"));
+        if text.is_some() { c.args(["add", &key, "/ve", "/t", "REG_SZ", "/f", "/d"]).arg(&file) } else { c.args(["delete", &key, "/f"]) };
+        let ok = c.creation_flags(NO_WINDOW).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status()?.success();
+        if text.is_some() && !ok {
+            return Err(io::Error::other("Chrome kaydı yazılamadı"));
+        }
+    }
+    if text.is_none() { let _ = fs::remove_file(file); }
     Ok(())
 }

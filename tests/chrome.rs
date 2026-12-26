@@ -119,7 +119,7 @@ fn wait_runs(dir: &Path, n: usize) {
 }
 
 #[test]
-#[ignore = "açık Chrome ve Rustca Chrome Köprüsü ister"]
+#[ignore = "tests/chromium.sh ile ya da bağlı bir Chrome ile"]
 fn ai_written_flow_imports_and_runs_by_event_and_clock() {
     let asked = Arc::new(Mutex::new(vec![]));
     let base = site(asked.clone());
@@ -196,7 +196,7 @@ fn ai_written_flow_imports_and_runs_by_event_and_clock() {
 }
 
 #[test]
-#[ignore = "açık Chrome ve Rustca Chrome Köprüsü ister"]
+#[ignore = "tests/chromium.sh ile ya da bağlı bir Chrome ile"]
 fn panel_records_and_runs_loops() {
     let asked = Arc::new(Mutex::new(vec![]));
     let base = site(asked.clone());
@@ -307,7 +307,7 @@ impl Mcp {
 
 /// Yapay zekânın döngüsü: yaz, çalıştır, hatayı oku, düzelt. Panel o sırada açık.
 #[test]
-#[ignore = "açık Chrome ve Rustca Chrome Köprüsü ister"]
+#[ignore = "tests/chromium.sh ile ya da bağlı bir Chrome ile"]
 fn mcp_agent_writes_reads_the_error_and_fixes() {
     let asked = Arc::new(Mutex::new(vec![]));
     let base = site(asked.clone());
@@ -375,7 +375,7 @@ fn mcp_agent_writes_reads_the_error_and_fixes() {
 
 /// Hazır setten akış: alanlar ekran görüntüsüne tıklanarak doldurulur, zincirdeki ikinci akış kendiliğinden çalışır.
 #[test]
-#[ignore = "açık Chrome ve Rustca Chrome Köprüsü ister"]
+#[ignore = "tests/chromium.sh ile ya da bağlı bir Chrome ile"]
 fn set_is_filled_by_clicking_and_chains() {
     let base = site(Arc::new(Mutex::new(vec![])));
     let (p, dir) = start("sets");
@@ -423,7 +423,7 @@ fn set_is_filled_by_clicking_and_chains() {
 
 /// Menü, bağlantı adresi ve aynı sekmede açma panelden kaydedilir; ikinci akış o adresleri gezer ve yalnız yenileri işler.
 #[test]
-#[ignore = "açık Chrome ve Rustca Chrome Köprüsü ister"]
+#[ignore = "tests/chromium.sh ile ya da bağlı bir Chrome ile"]
 fn menus_links_and_new_records_from_the_panel() {
     let base = site(Arc::new(Mutex::new(vec![])));
     let (p, dir) = start("yeni");
@@ -516,7 +516,7 @@ fn every_panel_text_has_an_english_version() {
 
 /// Adımlar klavyeyle ve sürükleyerek taşınır, dil değişir; yazılan değer hiçbir zaman açık görünmez.
 #[test]
-#[ignore = "açık Chrome ve Rustca Chrome Köprüsü ister"]
+#[ignore = "tests/chromium.sh ile ya da bağlı bir Chrome ile"]
 fn steps_move_and_the_panel_speaks_english() {
     let (p, dir) = start("duzen");
     p.until("document.querySelectorAll('#etc button').length===3");
@@ -571,6 +571,38 @@ fn steps_move_and_the_panel_speaks_english() {
     let turkish = at("(()=>{const w=document.createTreeWalker($('ed'),4),o=[];while(w.nextNode())if(/[çğışöüİ]/.test(w.currentNode.data))o.push(w.currentNode.data);return o.join('|')})()");
     assert_eq!(turkish, "");
     p.shot("ingilizce.png");
+    drop(p);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Eklenti yokken panel nasıl yükleneceğini gösterir; bağlanınca kendiliğinden fark eder.
+#[test]
+#[ignore = "tests/chromium.sh ile: bağlı eklentinin kaydını ister"]
+fn panel_guides_until_the_extension_connects() {
+    let Some(real) = std::env::var_os("LIMIT_AKIS_KOPRU").map(PathBuf::from) else { return println!("atlandı: LIMIT_AKIS_KOPRU yok") };
+    let dir = std::env::temp_dir().join(format!("limit-akis-test-bagla-{}", std::process::id()));
+    let links = dir.join("baska-kopru");
+    std::fs::create_dir_all(&links).unwrap();
+    let mut child = command(&dir).args(["panel", "--url"]).env("LIMIT_AKIS_KOPRU", &links).env("LIMIT_AKIS_SOCKET", dir.join("yok")).stdout(Stdio::piped()).spawn().unwrap();
+    let mut url = String::new();
+    BufReader::new(child.stdout.take().unwrap()).read_line(&mut url).unwrap();
+    let b = Bridge { profile: String::new() };
+    let tab = b.call("open", json!({"url": url.trim()})).unwrap()["tab"].as_i64().unwrap();
+    let p = Panel { b, tab, child };
+    p.until("!$('link').hidden&&!!$('lp').textContent");
+    p.js("tongue('tr'),1");
+    p.idle();
+    assert!(p.js("$('lp').textContent").as_str().unwrap().ends_with("limit-akis-eklentisi"));
+    p.until("$('ls').textContent.startsWith('Bağlantı bekleniyor')");
+    p.shot("bagla.png");
+    for f in std::fs::read_dir(real).unwrap().flatten().filter(|f| f.path().extension().is_some_and(|e| e == "json")) {
+        std::fs::copy(f.path(), links.join(f.file_name())).unwrap();
+    }
+    p.until("$('profile').options.length>0&&$('ls').textContent.startsWith('Bağlandı')");
+    p.press("$('lx')");
+    assert_eq!(p.js("$('link').hidden"), true);
+    // Eklenti başka sekmeye dokunmaz.
+    assert!(p.b.call("eval", json!({"tab": 1, "js": "1"})).unwrap_err().ends_with("is closed"));
     drop(p);
     std::fs::remove_dir_all(&dir).unwrap();
 }

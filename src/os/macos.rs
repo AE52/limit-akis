@@ -4,7 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use super::home;
+use super::{home, native_host_in};
 
 fn osa(script: &str, arg: &str) -> String {
     let out = Command::new("/usr/bin/osascript").args(["-e", script, arg]).stderr(Stdio::null()).output();
@@ -69,4 +69,8 @@ pub fn clock(label: &str, bin: &Path, on: bool) -> Result<(), Box<dyn Error>> {
         }
     }
     Ok(())
+}
+
+pub fn native_host(name: &str, text: Option<&str>) -> io::Result<()> {
+    native_host_in(&home().join("Library/Application Support"), &["Google/Chrome", "Chromium", "BraveSoftware/Brave-Browser", "Microsoft Edge"], name, text)
 }

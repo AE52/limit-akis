@@ -220,7 +220,7 @@ fn check(c: &Case) -> Result<(), String> {
 }
 
 #[test]
-#[ignore = "açık Chrome, Rustca Chrome Köprüsü ve internet ister"]
+#[ignore = "tests/chromium.sh ile ya da bağlı bir Chrome ile; internet ister"]
 fn every_set_works_in_chrome() {
     let all = cases();
     for s in sets::catalog().as_array().unwrap().iter().flat_map(|s| s["items"].as_array().unwrap()) {
@@ -243,7 +243,7 @@ fn every_set_works_in_chrome() {
 
 /// Geç gelen sayfada eski sayfadan okunmaz, geri dönüş beklenir. Bağlantılar iki satırdır: ortaları boşluğa denk gelir.
 #[test]
-#[ignore = "açık Chrome ve Rustca Chrome Köprüsü ister"]
+#[ignore = "tests/chromium.sh ile ya da bağlı bir Chrome ile"]
 fn slow_pages_are_never_read_too_early() {
     let (base, _) = site();
     let f = serde_json::from_value(json!({"id": "y", "name": "y", "url": format!("{base}/yavas"), "steps": [{"type": "forEach", "selector": "li", "steps": [
@@ -254,7 +254,7 @@ fn slow_pages_are_never_read_too_early() {
 
 /// Yeni sekmede açılacak bağlantı, betik ve form aynı sekmede açılır, geri dönülür; resim ve alan değeri okunur.
 #[test]
-#[ignore = "açık Chrome ve Rustca Chrome Köprüsü ister"]
+#[ignore = "tests/chromium.sh ile ya da bağlı bir Chrome ile"]
 fn new_tabs_open_in_place() {
     let (base, _) = site();
     let open = |t: &str| json!([{"type": "click", "text": t, "here": true}, {"type": "save", "selector": "h1", "name": "b"}, {"type": "back"}]);
@@ -269,7 +269,7 @@ fn new_tabs_open_in_place() {
 
 /// Sayfa ilk kaydırma olayını kaçırsa da liste uzar: en alttayken yeniden inmek yeni bir olay üretmeli.
 #[test]
-#[ignore = "açık Chrome ve Rustca Chrome Köprüsü ister"]
+#[ignore = "tests/chromium.sh ile ya da bağlı bir Chrome ile"]
 fn a_missed_scroll_does_not_stall_the_list() {
     let (base, _) = site();
     let f = serde_json::from_value(json!({"id": "t", "name": "t", "url": format!("{base}/takilan"), "steps": [{"type": "repeat", "times": 4, "steps": [{"type": "scroll", "to": "bottom"}, {"type": "sleep", "seconds": 0.3}]},

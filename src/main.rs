@@ -1,6 +1,6 @@
 use std::error::Error;
 
-use limit_akis::{import, install, mcp, os, run::{self, Why}, server::Panel, store};
+use limit_akis::{host, import, install, mcp, os, run::{self, Why}, server::Panel, store};
 
 fn main() {
     os::init();
@@ -14,6 +14,11 @@ fn go() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args[..] {
+        // Chrome, eklentimiz için başlattı; Windows'ta arkasına pencere numarası ekler.
+        [host::ORIGIN, ..] => {
+            os::root_from_exe();
+            host::serve()?;
+        }
         ["panel"] => {
             let p = Panel::bind().map_err(|e| e.to_string())?;
             os::open(p.url().as_ref()).map_err(|e| format!("tarayıcı açılamadı ({e}); adresi görmek için: limit-akis panel --url"))?;

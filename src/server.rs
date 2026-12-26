@@ -8,7 +8,7 @@ use tiny_http::{Header, Method, Request, Response, Server};
 use crate::bridge::{Bridge, Browser, code_of};
 use crate::engine::{End, Engine, Host};
 use crate::flow::{Flow, Step};
-use crate::{edit, import, os, report, run, sets, store};
+use crate::{edit, import, install, os, report, run, sets, store};
 
 const PANEL: &str = include_str!("panel.html");
 const MAX_BODY: u64 = 8 << 20;
@@ -96,6 +96,12 @@ fn api(name: &str, mut b: Value) -> Result<Value, &'static str> {
             let r = bridge.call("profiles", json!({})).map_err(chrome)?;
             r["profiles"].as_array().into_iter().flatten().filter(|p| p["connected"] == true)
                 .map(|p| json!({"id": p["install"], "name": p["name"], "email": p["email"]})).collect()
+        }
+        // Eklenti klasörünü hazırlar; open: dosya yöneticisinde de gösterir.
+        "extension" => {
+            let dir = install::extension().map_err(|_| "storage")?;
+            if b["open"] == true { os::open(dir.parent().ok_or("storage")?).map_err(disk)?; }
+            json!({"path": dir})
         }
         "put" => {
             let f: Flow = serde_json::from_value(b["flow"].take()).map_err(|_| "bad_request")?;

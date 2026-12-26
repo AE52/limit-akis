@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use super::{home, quote};
+use super::{home, native_host_in, quote};
 
 fn quiet(program: &str) -> Command {
     let mut c = Command::new(program);
@@ -134,4 +134,8 @@ fn cron(label: &str, line: Option<String>) -> Result<(), Box<dyn Error>> {
     let mut c = Command::new("crontab").arg("-").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
     c.stdin.take().ok_or("crontab girdisi yok")?.write_all(after.as_bytes())?;
     if c.wait()?.success() { Ok(()) } else { Err("crontab zamanlayıcıyı almadı".into()) }
+}
+
+pub fn native_host(name: &str, text: Option<&str>) -> io::Result<()> {
+    native_host_in(&config(), &["google-chrome", "chromium", "BraveSoftware/Brave-Browser", "microsoft-edge"], name, text)
 }

@@ -10,6 +10,7 @@ use std::process::{Command, Stdio};
 use serde_json::{Map, Value, json};
 
 use crate::flow::Flow;
+use crate::host;
 use crate::os::{self, home};
 use crate::store::{self, root};
 
@@ -70,6 +71,17 @@ fn register(on: bool, bin: &Path) {
     }
 }
 
+/// Paneldeki "Chrome'a bağla": `kur` çalıştırılmamışsa da eklenti ve Chrome kaydı hazır olsun.
+pub fn extension() -> Result<PathBuf, Box<dyn Error>> {
+    // Başka veri klasörüyle (test) açılan panel, kullanıcının Chrome kaydını değiştirmesin.
+    if std::env::var_os("LIMIT_AKIS_DIR").is_some() {
+        return Ok(host::extension());
+    }
+    let bin = Some(installed()).filter(|b| b.exists()).map_or_else(std::env::current_exe, Ok)?;
+    host::install(true, &os::canonical(&bin)?)?;
+    Ok(host::extension())
+}
+
 fn installed() -> PathBuf {
     root().join(format!("bin/limit-akis{}", std::env::consts::EXE_SUFFIX))
 }
@@ -127,6 +139,7 @@ pub fn install(on: bool) -> Result<(), Box<dyn Error>> {
         fs::copy(std::env::current_exe()?, &new)?;
         os::swap(&new, &bin)?;
     }
+    host::install(on, &bin)?;
     let command = os::hook(&bin, MARK);
     // Yalnız kurulu programda durur: kaldırılan hook kendiliğinden geri gelmesin.
     if on { fs::write(root().join(WANTED), "")? } else { let _ = fs::remove_file(root().join(WANTED)); }
@@ -145,7 +158,8 @@ pub fn install(on: bool) -> Result<(), Box<dyn Error>> {
     clock(on && store::flows()?.iter().any(Flow::scheduled))?;
     if on {
         println!("Panel: {} panel", bin.display());
-        if cfg!(windows) { println!("UYARI: Rustca Chrome Köprüsü Windows'ta henüz yok; akışlar köprü gelene kadar Chrome'a bağlanamaz.") }
+        println!("Chrome eklentisi: {}", host::extension().display());
+        println!("İlk kurulumda bir kez: Chrome'da chrome://extensions aç, Geliştirici modu'nu aç, bu klasörü sayfaya sürükle. Panel de gösterir.");
     }
     Ok(())
 }

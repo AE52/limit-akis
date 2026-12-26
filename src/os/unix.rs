@@ -98,3 +98,20 @@ pub fn stamp(mut t: libc::tm) -> i64 {
     // SAFETY: t geçerli bir tm'dir.
     unsafe { libc::mktime(&mut t) as i64 }
 }
+
+/// Tarayıcıların veri klasörlerine yerel mesajlaşma kaydı yazar ya da siler; kurulu olmayan tarayıcı atlanır.
+pub(super) fn native_host_in(base: &Path, browsers: &[&str], name: &str, text: Option<&str>) -> io::Result<()> {
+    for data in browsers.iter().map(|b| base.join(b)) {
+        let dir = data.join("NativeMessagingHosts");
+        let file = dir.join(format!("{name}.json"));
+        match text {
+            Some(t) if data.is_dir() => {
+                fs::create_dir_all(&dir)?;
+                fs::write(file, t)?;
+            }
+            None if file.exists() => fs::remove_file(file)?,
+            _ => {}
+        }
+    }
+    Ok(())
+}

@@ -3,6 +3,7 @@ pub mod calc;
 pub mod edit;
 pub mod engine;
 pub mod flow;
+pub mod host;
 pub mod import;
 pub mod install;
 pub mod lint;
