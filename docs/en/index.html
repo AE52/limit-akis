@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Limit Akış: run Chrome tasks on a limit, schedule or event</title>
+<meta name="description" content="Runs your steps and loops in your own Chrome when the Claude Code limit runs out or resets, on a schedule or on an event. No AI is used while it runs.">
+<link rel="canonical" href="https://ae52.github.io/limit-akis/en/">
+<link rel="alternate" hreflang="tr" href="https://ae52.github.io/limit-akis/">
+<link rel="alternate" hreflang="en" href="https://ae52.github.io/limit-akis/en/">
+<link rel="alternate" hreflang="x-default" href="https://ae52.github.io/limit-akis/">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#131517" media="(prefers-color-scheme:dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Limit Akış">
+<meta property="og:title" content="Limit Akış: run Chrome tasks on a limit, schedule or event">
+<meta property="og:description" content="Runs your steps and loops in your own Chrome when the Claude Code limit runs out or resets, on a schedule or on an event. No AI is used while it runs.">
+<meta property="og:url" content="https://ae52.github.io/limit-akis/en/">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="tr_TR">
+<meta property="og:image" content="https://ae52.github.io/limit-akis/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Limit Akış: a flow made of nested loops, running its third step">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Limit Akış: run Chrome tasks on a limit, schedule or event">
+<meta name="twitter:description" content="Runs your steps and loops in your own Chrome when the Claude Code limit runs out or resets, on a schedule or on an event. No AI is used while it runs.">
+<meta name="twitter:image" content="https://ae52.github.io/limit-akis/og.png">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../site.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "SoftwareApplication",
+ "name": "Limit Akış",
+ "url": "https://ae52.github.io/limit-akis/en/",
+ "description": "Runs your steps and loops in your own Chrome when the Claude Code limit runs out or resets, on a schedule or on an event. No AI is used while it runs.",
+ "inLanguage": "en",
+ "applicationCategory": "UtilitiesApplication",
+ "operatingSystem": "macOS, Linux, Windows",
+ "softwareRequirements": "Google Chrome and the Rustca Chrome Köprüsü extension (not included in the download)",
+ "downloadUrl": "https://github.com/AE52/limit-akis/releases/latest",
+ "releaseNotes": "https://github.com/AE52/limit-akis/blob/main/CHANGELOG.md",
+ "screenshot": "https://ae52.github.io/limit-akis/calisirken.png",
+ "image": "https://ae52.github.io/limit-akis/og.png",
+ "sameAs": "https://github.com/AE52/limit-akis"
+}
+</script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "FAQPage",
+ "inLanguage": "en",
+ "mainEntity": [
+  {
+   "@type": "Question",
+   "name": "Is the extension included in the download?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "No. Rustca Chrome Köprüsü is a separate extension; it is in neither the download nor the source repository. Unless it is installed and on, no flow can run."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "I don’t use Claude Code. Is this any use to me?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Yes. Everything except the limit triggers works without Claude Code: set times, intervals, events and starting by hand."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Does it raise or get around my Claude limit?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "No. It does not touch the limit. It only starts the steps you defined when the limit runs out or resets."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Does it use AI while it runs?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "No. The program carries out the written steps in order. If you want, you can use an AI to write or fix a flow."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "What if the computer is asleep?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "The flow does not run then. A daily flow starts when the computer wakes later the same day. The computer and Chrome must be on."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "What about passwords, CAPTCHAs and two-factor sign-in?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "You sign in to the site in Chrome yourself beforehand. CAPTCHAs and two-factor checks are not bypassed. Stored data is not encrypted, so do not put passwords in a flow."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Does it work on Windows and Linux?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Those builds are new in 0.8.0 and have not yet been tried on real machines. The extension must also work on that system."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Is it made by Anthropic?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "No. It is an independent project and is not affiliated with Anthropic."
+   }
+  }
+ ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="w">
+<a class="logo" href="./"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#c9531f"/><path d="M8 8v16M8 10h6M14 10v12M14 16h5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><circle cx="23" cy="16" r="3.4" fill="#fff"/></svg>Limit Akış</a>
+<nav aria-label="Sections">
+<a href="#how">How it works</a>
+<a href="#privacy">Privacy</a>
+<a href="#download">Download</a>
+<a href="#faq">FAQ</a>
+<a href="../" hreflang="tr" lang="tr">Türkçe</a>
+</nav>
+</div></header>
+<main id="main">
+<div class="w hero">
+<div>
+<h1>Your repetitive browser work, done in your own Chrome when the time comes.</h1>
+<p class="lead">Define the steps and loops once. They run when your Claude Code limit runs out or resets, at the time you set, or on an event. No AI is used while they run.</p>
+<div class="go"><a class="btn" href="#download">Download</a><a href="https://github.com/AE52/limit-akis">Source is on GitHub</a></div>
+<p class="need"><strong>Know this first:</strong> it needs the Rustca Chrome Köprüsü (Chrome Bridge) extension. That does not come with the download and is not in the source repository. Unless it is installed and on, no flow can run.</p>
+</div>
+<figure>
+<div class="flow" role="group" aria-label="Example flow: collect the name and price of every product on three pages">
+<p class="live"><b>Collect prices</b><span class="at">step 1[2].1[4].3</span></p>
+<ol>
+<li><span>Loop: repeat 3 times</span>
+<ol>
+<li><span>Loop: for every row in the table</span>
+<ol>
+<li><span>Save: name</span></li>
+<li><span>Click: Details</span></li>
+<li><span class="on">Save: price</span></li>
+<li><span>Go back</span></li>
+</ol></li>
+<li><span>If there is a “Next”, click it; if not, leave the loop</span></li>
+</ol></li>
+</ol>
+</div>
+<figcaption>How to read the address: page 2, row 4, step 3. If something goes wrong, it tells you where the flow stopped.</figcaption>
+</figure>
+</div>
+<div class="w" style="padding-bottom:4rem">
+<figure class="">
+<img src="../calisirken.png" width="1280" height="695" alt="A flow running in the Limit Akış panel, showing its triggers and nested steps">
+<figcaption>The panel opens only on your own computer. The screenshots are in Turkish; the site and products in them are test data.</figcaption>
+</figure>
+</div>
+<section class="band" id="how"><div class="w">
+<h2>How it works</h2>
+<p>You write no code. You point at the place in a screenshot of the page.</p>
+<ol class="steps">
+<li><h3>Point at it</h3><p>Open the address, click a spot in the screenshot and choose what to do: click, type, choose from a menu, save, wait.</p></li>
+<li><h3>Loop it and try it</h3><p>Repeat the steps for every row, every page or every value in your list. Try it now and see the result.</p></li>
+<li><h3>Choose when it runs</h3><p>A limit, a time, an interval or an event. Flows that start by themselves ask you first unless you switch that off.</p></li>
+</ol>
+<figure class="shot">
+<img src="../kayit.png" width="1280" height="695" alt="The recording screen: click, type, save and loop options for the selected element" loading="lazy">
+<figcaption>The recording screen. If you would rather not point at each step, have an AI chat write the flow and paste its answer into the panel. The program still does the running.</figcaption>
+</figure>
+</div></section>
+<section><div class="w">
+<h2>Start from a ready-made flow</h2>
+<p>There are 63 ready-made flows on seven topics. Pick one, point at the rows and buttons on your own page, and add it.</p>
+<dl class="sets">
+<div><dt>Try it now</dt><dd>On practice sites, with nothing to fill in: collect the names and prices of 60 books across three pages.</dd></div>
+<div><dt>Collect data</dt><dd>Lists across pages, the details of every row, new records only, the total of a column.</dd></div>
+<div><dt>Forms and records</dt><dd>Fill in a form for every row of your list, asking before each one is sent if you like.</dd></div>
+<div><dt>Bulk actions</dt><dd>Press the button on every row, skip rows that do not match, leave alone what was already handled.</dd></div>
+<div><dt>Watch and notify</dt><dd>Show a notification when a price drops, a button becomes active or a new record is listed.</dd></div>
+<div><dt>AI and limits</dt><dd>When the limit runs out or resets, write your prepared message on the page you chose and send it.</dd></div>
+<div><dt>Daily jobs</dt><dd>Download a report every day, or add a dated list to the same CSV file.</dd></div>
+</dl>
+<figure class="shot">
+<img src="../setler.png" width="1280" height="695" alt="The ready-made sets screen: flows shown as cards, grouped by topic" loading="lazy">
+<figcaption>The ready-made sets screen.</figcaption>
+</figure>
+</div></section>
+<section class="band"><div class="w">
+<h2>Triggers and loops</h2>
+<p>One decides when a flow starts, the other what is repeated and how often. Loops can sit inside each other.</p>
+<div class="split">
+<div><h3>When it starts</h3>
+<dl>
+<dt>When the Claude Code limit runs out</dt><dd>A hook added to Claude Code reports it.</dd>
+<dt>When the limit resets</dt><dd>One minute after the time given in the limit message.</dd>
+<dt>At a time or an interval</dt><dd>Daily at a set time or every N minutes, only on the days and hours you choose if you like.</dd>
+<dt>On an event</dt><dd>When another program runs <code>limit-akis olay NAME</code> (“olay” means event).</dd>
+<dt>When another flow ends</dt><dd>Start one flow after success and a different one after an error.</dd>
+</dl></div>
+<div><h3>What it repeats</h3>
+<dl>
+<dt>A set number of times</dt><dd>Go through 3 pages.</dd>
+<dt>For every element on the page</dt><dd>Every row of a table, including lists that grow as you scroll.</dd>
+<dt>For every value you list or saved</dt><dd>Collect the links first, then visit them one by one.</dd>
+<dt>While a condition holds</dt><dd>While there is a “Next” button.</dd>
+<dt>Until it works</dt><dd>Retry steps that sometimes arrive late or fail.</dd>
+</dl></div>
+</div>
+</div></section>
+<section id="privacy"><div class="w">
+<h2>Where your data stays</h2>
+<p>Your flows and what they save from sites stay on your computer, in a folder only your user account can read. It is not encrypted, so do not put passwords in a flow. What a flow types does, of course, go to the site it opens.</p>
+<div class="split">
+<div><h3>What an AI connected over MCP sees</h3>
+<ul>
+<li>The flow’s name, goal and steps</li>
+<li>Addresses, selectors, and the text it searches for or shows in notifications</li>
+<li>Where and why an error happened, and how many elements matched</li>
+<li>The skeleton of the page at the moment of an error, without its text, and the site name</li>
+<li>The names and row counts of saved columns</li>
+</ul></div>
+<div><h3>What it does not see</h3>
+<ul>
+<li>The values and lists you type into fields</li>
+<li>Text saved from the site</li>
+<li>The text on the page</li>
+<li>Screenshots</li>
+<li>Your Chrome profile</li>
+</ul></div>
+</div>
+<p style="margin-top:2rem">You do not have to connect an AI at all. If you have a chat write a flow and choose to include the open page’s structure, names from the page may remain in the copied text; look before you send it.</p>
+</div></section>
+<section class="band" id="download"><div class="w">
+<div class="split" style="margin-top:0">
+<div><h2>Download and install</h2>
+<p>The archive holds a single program. Unpack it and run the install command from a terminal in that folder. It also prints the command that opens the panel.</p>
+<p><code>kur</code> (“install”) copies the program to its own folder, adds the limit hook and the MCP server to Claude Code. It leaves a backup beside each settings file it adds the hook to. <code>kaldir</code> (“remove”) takes out the hook and the MCP entry.</p>
+<div class="go"><a class="btn" href="https://github.com/AE52/limit-akis/releases/latest">Download the latest release</a></div></div>
+<div><h2>Requirements</h2>
+<p>The program is not enough by itself. You also need:</p>
+<dl>
+<dt>The Rustca Chrome Köprüsü extension</dt><dd>Installed and switched on. Not included in the download.</dd>
+<dt>Google Chrome</dt><dd>The computer and Chrome must be on while a flow runs. You sign in to sites beforehand.</dd>
+<dt>Claude Code</dt><dd>For the limit triggers only.</dd>
+</dl></div>
+</div>
+<!-- Sisteme özgü her şey bu tablodadır / everything OS-specific is in this table -->
+<div class="scroll" tabindex="0" role="region" aria-label="Download and install: macOS, Linux, Windows"><table>
+<thead><tr><td></td><th scope="col">macOS</th><th scope="col">Linux</th><th scope="col">Windows</th></tr></thead>
+<tbody>
+<tr><th scope="row">Processor</th><td>arm64 (Apple Silicon), x86_64 (Intel)</td><td>x86_64, arm64</td><td>x86_64</td></tr>
+<tr><th scope="row">Status</th><td>Developed and tested here</td><td>New; not yet tried on a real machine</td><td>New; not yet tried on a real machine</td></tr>
+<tr><th scope="row">Install</th><td><code>./limit-akis kur</code></td><td><code>./limit-akis kur</code></td><td><code>.\limit-akis.exe kur</code></td></tr>
+</tbody>
+</table></div>
+</div></section>
+<section id="faq"><div class="w">
+<h2>Questions</h2>
+<div class="faq">
+<div><h3>Is the extension included in the download?</h3><p>No. Rustca Chrome Köprüsü is a separate extension; it is in neither the download nor the source repository. Unless it is installed and on, no flow can run.</p></div>
+<div><h3>I don’t use Claude Code. Is this any use to me?</h3><p>Yes. Everything except the limit triggers works without Claude Code: set times, intervals, events and starting by hand.</p></div>
+<div><h3>Does it raise or get around my Claude limit?</h3><p>No. It does not touch the limit. It only starts the steps you defined when the limit runs out or resets.</p></div>
+<div><h3>Does it use AI while it runs?</h3><p>No. The program carries out the written steps in order. If you want, you can use an AI to write or fix a flow.</p></div>
+<div><h3>What if the computer is asleep?</h3><p>The flow does not run then. A daily flow starts when the computer wakes later the same day. The computer and Chrome must be on.</p></div>
+<div><h3>What about passwords, CAPTCHAs and two-factor sign-in?</h3><p>You sign in to the site in Chrome yourself beforehand. CAPTCHAs and two-factor checks are not bypassed. Stored data is not encrypted, so do not put passwords in a flow.</p></div>
+<div><h3>Does it work on Windows and Linux?</h3><p>Those builds are new in 0.8.0 and have not yet been tried on real machines. The extension must also work on that system.</p></div>
+<div><h3>Is it made by Anthropic?</h3><p>No. It is an independent project and is not affiliated with Anthropic.</p></div>
+</div>
+</div></section>
+</main>
+<footer><div class="w">
+<ul>
+<li><a href="https://github.com/AE52/limit-akis">GitHub</a></li>
+<li><a href="https://github.com/AE52/limit-akis/blob/main/README.en.md">User guide</a></li>
+<li><a href="https://github.com/AE52/limit-akis/blob/main/CHANGELOG.md">Changelog</a></li>
+</ul>
+<p>Limit Akış is an independent project and is not affiliated with Anthropic. Claude is a trademark of Anthropic; Chrome is a trademark of Google.</p>
+</div></footer>
+</body>
+</html>

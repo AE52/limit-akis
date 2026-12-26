@@ -1,0 +1,5 @@
+# Tarayıcılar yalnız alan adının kökündeki robots.txt dosyasını okur; bu dosya hiçbir şeyi engellemez.
+User-agent: *
+Allow: /
+
+Sitemap: https://ae52.github.io/limit-akis/sitemap.xml

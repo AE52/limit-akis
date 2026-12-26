@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Limit Akış: Chrome işlerini limit, saat ya da olayla başlat</title>
+<meta name="description" content="Kendi Chrome’unda adımları ve döngüleri çalıştırır: Claude Code limiti dolunca ya da yenilenince, saatinde veya bir olayla. Çalışırken yapay zekâ kullanmaz.">
+<link rel="canonical" href="https://ae52.github.io/limit-akis/">
+<link rel="alternate" hreflang="tr" href="https://ae52.github.io/limit-akis/">
+<link rel="alternate" hreflang="en" href="https://ae52.github.io/limit-akis/en/">
+<link rel="alternate" hreflang="x-default" href="https://ae52.github.io/limit-akis/">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#131517" media="(prefers-color-scheme:dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Limit Akış">
+<meta property="og:title" content="Limit Akış: Chrome işlerini limit, saat ya da olayla başlat">
+<meta property="og:description" content="Kendi Chrome’unda adımları ve döngüleri çalıştırır: Claude Code limiti dolunca ya da yenilenince, saatinde veya bir olayla. Çalışırken yapay zekâ kullanmaz.">
+<meta property="og:url" content="https://ae52.github.io/limit-akis/">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:image" content="https://ae52.github.io/limit-akis/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Limit Akış: iç içe döngülerden oluşan bir akış, üçüncü adımda çalışıyor">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Limit Akış: Chrome işlerini limit, saat ya da olayla başlat">
+<meta name="twitter:description" content="Kendi Chrome’unda adımları ve döngüleri çalıştırır: Claude Code limiti dolunca ya da yenilenince, saatinde veya bir olayla. Çalışırken yapay zekâ kullanmaz.">
+<meta name="twitter:image" content="https://ae52.github.io/limit-akis/og.png">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "SoftwareApplication",
+ "name": "Limit Akış",
+ "url": "https://ae52.github.io/limit-akis/",
+ "description": "Kendi Chrome’unda adımları ve döngüleri çalıştırır: Claude Code limiti dolunca ya da yenilenince, saatinde veya bir olayla. Çalışırken yapay zekâ kullanmaz.",
+ "inLanguage": "tr",
+ "applicationCategory": "UtilitiesApplication",
+ "operatingSystem": "macOS, Linux, Windows",
+ "softwareRequirements": "Google Chrome ve Rustca Chrome Köprüsü eklentisi (indirmeye dahil değildir)",
+ "downloadUrl": "https://github.com/AE52/limit-akis/releases/latest",
+ "releaseNotes": "https://github.com/AE52/limit-akis/blob/main/CHANGELOG.md",
+ "screenshot": "https://ae52.github.io/limit-akis/calisirken.png",
+ "image": "https://ae52.github.io/limit-akis/og.png",
+ "sameAs": "https://github.com/AE52/limit-akis"
+}
+</script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "FAQPage",
+ "inLanguage": "tr",
+ "mainEntity": [
+  {
+   "@type": "Question",
+   "name": "Eklenti indirmenin içinde mi?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Hayır. Rustca Chrome Köprüsü ayrı bir eklentidir; ne indirilen dosyada ne de kaynak deposunda vardır. Kurulu ve açık değilse hiçbir akış çalışmaz."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Claude Code kullanmıyorum, işime yarar mı?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Evet. Limit tetikleyicileri dışında her şey Claude Code olmadan da çalışır: saat, aralık, olay ve elle başlatma."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Claude limitimi artırır ya da aşar mı?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Hayır. Limite dokunmaz; yalnız limit dolunca ya da yenilenince senin tanımladığın adımları başlatır."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Çalışırken yapay zekâ kullanıyor mu?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Hayır. Program yazılı adımları sırayla uygular. Yapay zekâyı istersen yalnız akışı yazdırmak ya da düzelttirmek için kullanırsın."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Bilgisayar uykudaysa ne olur?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Akış o sırada çalışmaz. Her gün belirli saatte çalışan akış, bilgisayar aynı gün uyanınca başlar. Bilgisayar ve Chrome açık olmalıdır."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Parola, CAPTCHA ve iki adımlı doğrulama?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Siteye Chrome’da önceden kendin giriş yaparsın. CAPTCHA ve iki adımlı doğrulama geçilmez. Kayıtlar şifreli olmadığı için akışa parola yazma."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Windows ve Linux’ta çalışıyor mu?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Derlemeleri 0.8.0 ile yeni geldi ve gerçek bilgisayarlarda henüz denenmedi. Eklentinin de o sistemde çalışması gerekir."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Anthropic’in ürünü mü?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Hayır. Bağımsız bir projedir; Anthropic ile bağlantısı yoktur."
+   }
+  }
+ ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">İçeriğe geç</a>
+<header><div class="w">
+<a class="logo" href="./"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#c9531f"/><path d="M8 8v16M8 10h6M14 10v12M14 16h5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><circle cx="23" cy="16" r="3.4" fill="#fff"/></svg>Limit Akış</a>
+<nav aria-label="Bölümler">
+<a href="#nasil">Nasıl çalışır</a>
+<a href="#gizlilik">Gizlilik</a>
+<a href="#indir">İndir</a>
+<a href="#sorular">Sorular</a>
+<a href="en/" hreflang="en" lang="en">English</a>
+</nav>
+</div></header>
+<main id="main">
+<div class="w hero">
+<div>
+<h1>Tarayıcıdaki tekrar eden işi kendi Chrome’unda, zamanı gelince yapar.</h1>
+<p class="lead">Adımları ve döngüleri bir kez tanımlarsın. Claude Code limiti dolunca ya da yenilenince, belirlediğin saatte veya bir olayla çalışırlar. Çalışırken yapay zekâ kullanılmaz.</p>
+<div class="go"><a class="btn" href="#indir">İndir</a><a href="https://github.com/AE52/limit-akis">Kaynak kodu GitHub’da</a></div>
+<p class="need"><strong>Önce bunu bil:</strong> Rustca Chrome Köprüsü eklentisi gerekir. İndirilen dosyayla gelmez, kaynak deposunda da yoktur. Kurulu ve açık değilse hiçbir akış çalışmaz.</p>
+</div>
+<figure>
+<div class="flow" role="group" aria-label="Örnek akış: üç sayfadaki her ürünün adını ve fiyatını topla">
+<p class="live"><b>Fiyatları topla</b><span class="at">adım 1[2].1[4].3</span></p>
+<ol>
+<li><span>Döngü: 3 kez tekrarla</span>
+<ol>
+<li><span>Döngü: tablodaki her satır için</span>
+<ol>
+<li><span>Kaydet: ad</span></li>
+<li><span>Tıkla: Ayrıntı</span></li>
+<li><span class="on">Kaydet: fiyat</span></li>
+<li><span>Geri dön</span></li>
+</ol></li>
+<li><span>“Sonraki” varsa tıkla, yoksa döngüden çık</span></li>
+</ol></li>
+</ol>
+</div>
+<figcaption>Adresin okunuşu: 2. sayfa, 4. satır, 3. adım. Bir şey ters giderse nerede durduğunu bu adresten görürsün.</figcaption>
+</figure>
+</div>
+<div class="w" style="padding-bottom:4rem">
+<figure class="">
+<img src="calisirken.png" width="1280" height="695" alt="Limit Akış panelinde çalışan bir akış; tetikleyiciler ve iç içe adımlar görünüyor">
+<figcaption>Panel yalnız kendi bilgisayarında açılır. Görüntüdeki site ve ürünler deneme içindir.</figcaption>
+</figure>
+</div>
+<section class="band" id="nasil"><div class="w">
+<h2>Nasıl çalışır</h2>
+<p>Kod yazmazsın. Sayfanın ekran görüntüsünde yapılacak yeri gösterirsin.</p>
+<ol class="steps">
+<li><h3>Yerini göster</h3><p>Adresi aç, ekran görüntüsünde bir yere tıkla ve ne yapılacağını seç: tıkla, yaz, menüden seç, kaydet, bekle.</p></li>
+<li><h3>Döngüye al ve dene</h3><p>Adımları her satır, her sayfa ya da listendeki her değer için tekrarlat. “Şimdi dene” ile sonucu gör.</p></li>
+<li><h3>Ne zaman çalışacağını seç</h3><p>Limit, saat, aralık ya da olay. Otomatik başlayan akışlar, sen kapatmadıkça önce sana sorar.</p></li>
+</ol>
+<figure class="shot">
+<img src="kayit.png" width="1280" height="695" alt="Kayıt ekranı: seçilen öğe için tıkla, yaz, kaydet ve döngü seçenekleri" loading="lazy">
+<figcaption>Kayıt ekranı. Tek tek göstermek istemezsen işi bir yapay zekâ sohbetine yazdırıp cevabı panele yapıştırabilirsin; çalıştıran yine programdır.</figcaption>
+</figure>
+</div></section>
+<section><div class="w">
+<h2>Hazır akışlarla başla</h2>
+<p>Yedi konuda 63 hazır akış var. Birini seç, kendi sayfandaki satırları ve düğmeleri göster, ekle.</p>
+<dl class="sets">
+<div><dt>Hemen dene</dt><dd>Alıştırma sitelerinde, hiçbir şey doldurmadan: üç sayfadaki 60 kitabın adını ve fiyatını topla.</dd></div>
+<div><dt>Veri topla</dt><dd>Sayfa sayfa liste, her satırın ayrıntısı, yalnız yeni kayıtlar, bir sütunun toplamı.</dd></div>
+<div><dt>Form ve kayıt</dt><dd>Listendeki her satır için formu doldur; istersen her gönderimden önce sorsun.</dd></div>
+<div><dt>Toplu işlem</dt><dd>Her satırdaki düğmeye bas, koşula uymayanları atla, daha önce işlediğine dokunma.</dd></div>
+<div><dt>İzle ve haber ver</dt><dd>Fiyat düşünce, düğme açılınca, listeye yeni kayıt gelince bildirim göster.</dd></div>
+<div><dt>Yapay zekâ ve limit</dt><dd>Limit dolunca ya da yenilenince, açtığın sayfaya hazır mesajını yaz ve gönder.</dd></div>
+<div><dt>Günlük işler</dt><dd>Her gün rapor indir, listeyi tarihiyle aynı CSV dosyasına ekle.</dd></div>
+</dl>
+<figure class="shot">
+<img src="setler.png" width="1280" height="695" alt="Hazır setler ekranı: hazır akışlar konularına göre kartlar halinde" loading="lazy">
+<figcaption>Hazır setler ekranı.</figcaption>
+</figure>
+</div></section>
+<section class="band"><div class="w">
+<h2>Tetikleyiciler ve döngüler</h2>
+<p>Biri ne zaman başlayacağını, öteki neyin kaç kez yapılacağını belirler. Döngüler iç içe girebilir.</p>
+<div class="split">
+<div><h3>Ne zaman başlar</h3>
+<dl>
+<dt>Claude Code limiti dolunca</dt><dd>Claude Code’a eklenen bir hook haber verir.</dd>
+<dt>Limit yenilenince</dt><dd>Limit mesajındaki saatten bir dakika sonra.</dd>
+<dt>Saatinde ya da aralıkla</dt><dd>Her gün belirli saatte veya her N dakikada bir; istersen yalnız seçtiğin günlerde ve saatlerde.</dd>
+<dt>Olayla</dt><dd>Başka bir program <code>limit-akis olay AD</code> komutunu çalıştırınca.</dd>
+<dt>Başka bir akış bitince</dt><dd>Başarıyla bitince bir akış, hatayla durunca başka bir akış başlasın.</dd>
+</dl></div>
+<div><h3>Neyi tekrarlar</h3>
+<dl>
+<dt>Belirli sayıda</dt><dd>3 sayfa gez.</dd>
+<dt>Sayfadaki her öğe için</dt><dd>Tablodaki her satır; kaydırdıkça uzayan listeler de olur.</dd>
+<dt>Listendeki ya da kaydettiğin her değer için</dt><dd>Önce bağlantıları topla, sonra tek tek gez.</dd>
+<dt>Koşul sürdükçe</dt><dd>“Sonraki” düğmesi varken.</dd>
+<dt>Başarana kadar</dt><dd>Bazen geç gelen ya da hata veren adımları yeniden dene.</dd>
+</dl></div>
+</div>
+</div></section>
+<section id="gizlilik"><div class="w">
+<h2>Verin nerede kalır</h2>
+<p>Akışların ve siteden kaydettiklerin bilgisayarında, yalnız senin kullanıcının okuyabildiği bir klasörde durur. Şifreli değildir; akışa parola yazma. Yazdıkların, akışın açtığı siteye elbette gider.</p>
+<div class="split">
+<div><h3>MCP ile bağlanan yapay zekâ neyi görür</h3>
+<ul>
+<li>Akışın adını, amacını ve adımlarını</li>
+<li>Adresleri, seçicileri, aranan ve bildirimde gösterilen yazıları</li>
+<li>Hatanın yerini, nedenini ve kaç öğenin eşleştiğini</li>
+<li>Hata anındaki sayfanın yazısız iskeletini ve site adını</li>
+<li>Kaydedilen sütunların adını ve satır sayısını</li>
+</ul></div>
+<div><h3>Neyi görmez</h3>
+<ul>
+<li>Alanlara yazdığın değerleri ve listeleri</li>
+<li>Siteden kaydedilen metinleri</li>
+<li>Sayfadaki yazıları</li>
+<li>Ekran görüntülerini</li>
+<li>Chrome profilini</li>
+</ul></div>
+</div>
+<p style="margin-top:2rem">Yapay zekâ bağlamak zorunda değilsin. Bir sohbete akış yazdırırken “açık sayfanın yapısını da ekle”yi seçersen, kopyalanan metinde sayfadaki adlar kalabilir; göndermeden önce bak.</p>
+</div></section>
+<section class="band" id="indir"><div class="w">
+<div class="split" style="margin-top:0">
+<div><h2>İndir ve kur</h2>
+<p>Arşivin içinde tek bir program var. Aç, o klasörde terminalden kurulum komutunu çalıştır. Komut, paneli açacak komutu da yazar.</p>
+<p><code>kur</code>, programı kendi klasörüne kopyalar, Claude Code’a limit hook’unu ve MCP sunucusunu ekler. Hook eklediği her ayar dosyasının yedeğini yanına bırakır. <code>kaldir</code> hook’u ve MCP kaydını siler.</p>
+<div class="go"><a class="btn" href="https://github.com/AE52/limit-akis/releases/latest">Son sürümü indir</a></div></div>
+<div><h2>Gerekenler</h2>
+<p>Program tek başına yetmez; yanında bunlar gerekir:</p>
+<dl>
+<dt>Rustca Chrome Köprüsü eklentisi</dt><dd>Kurulu ve açık olmalı. İndirmeye dahil değildir.</dd>
+<dt>Google Chrome</dt><dd>Akış çalışırken bilgisayar ve Chrome açık olmalı. Sitelere önceden giriş yaparsın.</dd>
+<dt>Claude Code</dt><dd>Yalnız limit tetikleyicileri için.</dd>
+</dl></div>
+</div>
+<!-- Sisteme özgü her şey bu tablodadır / everything OS-specific is in this table -->
+<div class="scroll" tabindex="0" role="region" aria-label="İndir ve kur: macOS, Linux, Windows"><table>
+<thead><tr><td></td><th scope="col">macOS</th><th scope="col">Linux</th><th scope="col">Windows</th></tr></thead>
+<tbody>
+<tr><th scope="row">İşlemci</th><td>arm64 (Apple Silicon), x86_64 (Intel)</td><td>x86_64, arm64</td><td>x86_64</td></tr>
+<tr><th scope="row">Durum</th><td>Geliştirildiği ve denendiği sistem</td><td>Yeni; gerçek bilgisayarda henüz denenmedi</td><td>Yeni; gerçek bilgisayarda henüz denenmedi</td></tr>
+<tr><th scope="row">Kurulum</th><td><code>./limit-akis kur</code></td><td><code>./limit-akis kur</code></td><td><code>.\limit-akis.exe kur</code></td></tr>
+</tbody>
+</table></div>
+</div></section>
+<section id="sorular"><div class="w">
+<h2>Sorular</h2>
+<div class="faq">
+<div><h3>Eklenti indirmenin içinde mi?</h3><p>Hayır. Rustca Chrome Köprüsü ayrı bir eklentidir; ne indirilen dosyada ne de kaynak deposunda vardır. Kurulu ve açık değilse hiçbir akış çalışmaz.</p></div>
+<div><h3>Claude Code kullanmıyorum, işime yarar mı?</h3><p>Evet. Limit tetikleyicileri dışında her şey Claude Code olmadan da çalışır: saat, aralık, olay ve elle başlatma.</p></div>
+<div><h3>Claude limitimi artırır ya da aşar mı?</h3><p>Hayır. Limite dokunmaz; yalnız limit dolunca ya da yenilenince senin tanımladığın adımları başlatır.</p></div>
+<div><h3>Çalışırken yapay zekâ kullanıyor mu?</h3><p>Hayır. Program yazılı adımları sırayla uygular. Yapay zekâyı istersen yalnız akışı yazdırmak ya da düzelttirmek için kullanırsın.</p></div>
+<div><h3>Bilgisayar uykudaysa ne olur?</h3><p>Akış o sırada çalışmaz. Her gün belirli saatte çalışan akış, bilgisayar aynı gün uyanınca başlar. Bilgisayar ve Chrome açık olmalıdır.</p></div>
+<div><h3>Parola, CAPTCHA ve iki adımlı doğrulama?</h3><p>Siteye Chrome’da önceden kendin giriş yaparsın. CAPTCHA ve iki adımlı doğrulama geçilmez. Kayıtlar şifreli olmadığı için akışa parola yazma.</p></div>
+<div><h3>Windows ve Linux’ta çalışıyor mu?</h3><p>Derlemeleri 0.8.0 ile yeni geldi ve gerçek bilgisayarlarda henüz denenmedi. Eklentinin de o sistemde çalışması gerekir.</p></div>
+<div><h3>Anthropic’in ürünü mü?</h3><p>Hayır. Bağımsız bir projedir; Anthropic ile bağlantısı yoktur.</p></div>
+</div>
+</div></section>
+</main>
+<footer><div class="w">
+<ul>
+<li><a href="https://github.com/AE52/limit-akis">GitHub</a></li>
+<li><a href="https://github.com/AE52/limit-akis#readme">Kullanım kılavuzu</a></li>
+<li><a href="https://github.com/AE52/limit-akis/blob/main/CHANGELOG.md">Değişiklikler</a></li>
+</ul>
+<p>Limit Akış bağımsız bir projedir; Anthropic ile bağlantısı yoktur. Claude, Anthropic’in; Chrome, Google’ın markasıdır.</p>
+</div></footer>
+</body>
+</html>
