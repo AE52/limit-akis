@@ -36,11 +36,12 @@ impl Panel {
         self.until("!$('act').hidden");
         self.idle();
     }
-    fn add(&self, kind: &str) { self.js(&format!("$('xt').value='{kind}',1")); self.press("$('xa')") }
+    /// "Adım ekle" listesinden, kullanıcının bastığı düğmeyle.
+    fn add(&self, kind: &str) { self.js("$('pick').hidden&&$('xb').click(),1"); self.press(&format!("$('kinds').querySelector('[data-k={kind}]')")) }
     fn shot(&self, name: &str) {
         let Some(dir) = std::env::var_os("SHOTS").map(PathBuf::from) else { return };
         // Profil adı ve e-postası görüntüye girmesin.
-        self.js("[...$('profile').options].forEach(o=>o.text='Chrome profili'),1");
+        self.js("[...$('profile').options,...$('sprof').options].forEach(o=>o.text='Chrome profili'),1");
         let r = self.b.call("screenshot", json!({"tab": self.tab, "width": 1280})).unwrap();
         let mut p = Command::new("/usr/bin/base64").args(["-D", "-o"]).arg(dir.join(name)).stdin(Stdio::piped()).spawn().unwrap();
         p.stdin.take().unwrap().write_all(r["png"].as_str().unwrap().as_bytes()).unwrap();
@@ -96,6 +97,8 @@ fn start(name: &str) -> (Panel, PathBuf) {
     let tab = b.call("open", json!({"url": url.trim()})).unwrap()["tab"].as_i64().unwrap();
     let p = Panel { b, tab, child };
     p.until("$('profile').options.length>0");
+    // Testler Türkçe yazıları okur; kullanıcının seçtiği dil çerezi değişmez.
+    p.js("tongue('tr'),1");
     p.idle();
     (p, dir)
 }
@@ -243,8 +246,7 @@ fn panel_records_and_runs_loops() {
     let r = r.as_object().unwrap().values().next().unwrap();
     let expect = |f: fn(u32) -> String| json!((1..=6).map(f).collect::<Vec<_>>());
     assert_eq!((&r["ad"], &r["fiyat"]), (&expect(|n| format!("Ürün {n}")), &expect(|n| format!("{n}0 TL"))));
-    // Köprü, kaydırılmış sayfanın görüntüsünü yanlış kırpıyor: kaydırmak yerine adımları gizle.
-    p.js("$('cols').hidden=true,1");
+    p.js("$('out').scrollIntoView(),1");
     p.shot("sonuc.png");
 
     // Limit hook'u: liste döngüsü bir kez çalışır, ikinci tetik bekleme süresine takılır.
@@ -493,6 +495,82 @@ fn menus_links_and_new_records_from_the_panel() {
     assert_eq!(run(), json!(1), "unutunca yeniden yeni sayılır");
     p.press("$('del')");
     assert!(read(&dir, "seen.json")[&two].is_null());
+    drop(p);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// İngilizcesi olmayan yazı kalmasın: panelde çevrilen her metin sözlükte olmalı.
+#[test]
+fn every_panel_text_has_an_english_version() {
+    let html = include_str!("../src/panel.html");
+    let (dict, rest) = html.split_once("const EN={").unwrap().1.split_once("\n").unwrap().1.split_once("};\n").unwrap();
+    let known = |s: &str| dict.contains(&format!("\"{s}\":\""));
+    let mut missing: Vec<&str> = ["T(\"", "no(\""].iter().flat_map(|call| rest.split(call).skip(1)).filter_map(|t| t.split('"').next()).filter(|s| !known(s)).collect();
+    // Adımların, koşulların ve hataların adları tablolardan gelir.
+    for table in ["const ERR={", "const ATTR", "const KIND={", "const COND={", "const MENU=[", "const DAY=["] {
+        let Some((_, t)) = rest.split_once(table) else { continue };
+        missing.extend(t.split(";\n").next().unwrap().split('"').skip(1).step_by(2).filter(|s| s.chars().any(|c| "çğıöşüÇĞİÖŞÜ".contains(c)) && !known(s) && *s != "Devam edilsin mi?"));
+    }
+    assert!(missing.is_empty(), "{missing:?}");
+}
+
+/// Adımlar klavyeyle ve sürükleyerek taşınır, dil değişir; yazılan değer hiçbir zaman açık görünmez.
+#[test]
+#[ignore = "açık Chrome ve Rustca Chrome Köprüsü ister"]
+fn steps_move_and_the_panel_speaks_english() {
+    let (p, dir) = start("duzen");
+    p.until("document.querySelectorAll('#etc button').length===3");
+    p.shot("ilk-acilis.png");
+    p.press("$('new')");
+    p.js("cur.profile='',cur.url='https://a.example',cur.steps=[{type:'type',selector:'#q',label:'Arama',value:'GIZLIDEGER',clear:true,submit:false},{type:'forEach',selector:'li',item:false,max:100,skipErrors:false,steps:[{type:'save',selector:'a',item:true,name:'ad'}]},{type:'reload'}],rooted(),drawSteps(),save(),1");
+    let order = "JSON.stringify(cur.steps.map(s=>[s.type,(s.steps||[]).map(s=>s.type)]))";
+    let at = |js: &str| p.js(js).as_str().unwrap().to_string();
+
+    // Yukarı taşı: odak taşınan adımda kalır.
+    p.js("$('root').querySelector('[data-f=\"2:u\"]').focus(),1");
+    p.press("document.activeElement");
+    assert_eq!(at(order), r#"[["type",[]],["reload",[]],["forEach",["save"]]]"#);
+    assert_eq!(p.js("document.activeElement.dataset.f"), "1:u");
+
+    // Sürükle: yenileme döngünün içine girer; öğeye bağlı adım döngüden çıkamaz.
+    let drag = |from: &str, to: &str| {
+        p.js(&format!("(()=>{{const q=f=>$('root').querySelector(`[data-f=\"${{f}}\"]`),d=new DataTransfer(),g=q('{from}').closest('li').querySelector('.grip'),t=q('{to}'),r=t.getBoundingClientRect(),e=n=>new DragEvent(n,{{bubbles:true,cancelable:true,dataTransfer:d,clientX:r.left+5,clientY:r.top+2}});g.dispatchEvent(e('dragstart'));t.dispatchEvent(e('dragover'));t.dispatchEvent(e('drop'));return 1}})()"));
+        p.idle();
+    };
+    drag("2:t", "2s0:t");
+    let nested = r#"[["type",[]],["forEach",["save","reload"]]]"#;
+    assert_eq!(at(order), r#"[["type",[]],["reload",[]],["forEach",["save"]]]"#, "döngü kendi içine giremez");
+    drag("1:t", "2s+");
+    assert_eq!(at(order), nested);
+    drag("1s0:t", "0:t");
+    assert_eq!(at(order), nested);
+    assert!(at("$('msg').textContent").contains("döngünün dışına"));
+
+    // Açılan adımda değer gizli alandadır, satırda görünmez.
+    p.js("$('root').querySelector('[data-f=\"0:t\"]').click(),1");
+    assert_eq!(p.js("$('root').querySelector('[data-f=\"0:value\"]').type"), "password");
+    assert_eq!(p.js("$('ed').innerHTML.includes('GIZLIDEGER')"), false);
+    p.js("(()=>{const i=$('root').querySelector('[data-f=\"0:submit\"]');i.click();return 1})()");
+    p.idle();
+    assert_eq!(p.js("cur.steps[0].submit"), true);
+
+    // Tetikleyicinin özeti ve İngilizcesi. Çerez, testten önceki haline döner.
+    p.js("Object.assign(cur,{dailyAt:'09:00',days:[1,2,3,4,5]}),draw(),1");
+    assert!(at("$('whenS').textContent").starts_with("Hafta içi her gün 09:00"));
+    let old = at("document.cookie");
+    p.js("document.querySelector('[data-lang=en]').click(),1");
+    let kept = at("document.cookie");
+    p.js(&match old.split("limit_akis_dil=").nth(1) {
+        Some(v) => format!("document.cookie='limit_akis_dil={};max-age=31536000;path=/;SameSite=Strict',1", &v[..2]),
+        None => "document.cookie='limit_akis_dil=;max-age=0;path=/',1".into(),
+    });
+    assert!(kept.contains("limit_akis_dil=en"));
+    assert_eq!(p.js("[document.documentElement.lang,$('run').textContent,$('new').textContent]"), json!(["en", "Run now", "+ New flow"]));
+    assert!(at("$('whenS').textContent").starts_with("Weekdays at 09:00"));
+    // Ekranda, kullanıcının kendi yazdıkları dışında Türkçe kalmaz.
+    let turkish = at("(()=>{const w=document.createTreeWalker($('ed'),4),o=[];while(w.nextNode())if(/[çğışöüİ]/.test(w.currentNode.data))o.push(w.currentNode.data);return o.join('|')})()");
+    assert_eq!(turkish, "");
+    p.shot("ingilizce.png");
     drop(p);
     std::fs::remove_dir_all(&dir).unwrap();
 }
