@@ -1,27 +1,50 @@
 # Limit Akış
 
-Kendi Chrome'unda önceden tanımladığın adımları ve döngüleri çalıştırır: Claude Code limitin dolunca, belirli saatte, belirli aralıkla ya da başka bir program haber verince. Adımları ekran görüntüsü üzerinde işaretleyerek tanımlarsın ya da istediğin yapay zekâya yazdırırsın. Çalışırken yapay zekâ kullanılmaz; veriler yalnız senin Mac'inde kalır.
+**Türkçe** | [English](README.en.md)
+
+Kendi Chrome'unda önceden tanımladığın adımları ve döngüleri çalıştırır: Claude Code limitin dolunca, belirli saatte, belirli aralıkla ya da başka bir program haber verince. Adımları ekran görüntüsü üzerinde işaretleyerek tanımlarsın ya da istediğin yapay zekâya yazdırırsın. Çalışırken yapay zekâ kullanılmaz; akışların ve kaydettiklerin yalnız senin bilgisayarında kalır.
+
+> **Önce bunu bil:** Program Chrome'u **Rustca Chrome Köprüsü** eklentisiyle kullanır. Eklenti bu depoda değildir ve indirilen dosyanın içinden çıkmaz. Kurulu ve açık değilse hiçbir akış çalışmaz.
+
+[Site](https://ae52.github.io/limit-akis/) · [İndir](https://github.com/AE52/limit-akis/releases/latest) · [Değişiklikler](CHANGELOG.md)
 
 ![Çalışan akış](docs/calisirken.png)
 
 ## Gerekenler
 
-- macOS, Chrome ve Rust 1.89+
-- Yüklü ve açık **Rustca Chrome Köprüsü** eklentisi. Program Chrome'u onun yerel soketi (`~/.rustca/chrome-bridge.sock`) üzerinden kullanır; eklenti bu depoda değildir.
+- Google Chrome
+- Yüklü ve açık **Rustca Chrome Köprüsü** eklentisi (bu depoda değildir)
+- Limit tetikleyicileri için Claude Code. Saat ve olayla çalışan akışlar onsuz da çalışır.
+- Aşağıdaki tablodaki sistemlerden biri
 
-## Kurulum
+## İndir
+
+Hazır dosyalar: **[son sürüm](https://github.com/AE52/limit-akis/releases/latest)**. Arşivin içinde tek bir program vardır. Arşivi aç, o klasörde terminalden `kur` komutunu çalıştır; komut programı kalıcı yerine kopyalar ve paneli açacak komutu yazar.
+
+| | macOS | Linux | Windows |
+| :- | :- | :- | :- |
+| İşlemci | arm64 (Apple Silicon), x86_64 (Intel) | x86_64, arm64 | x86_64 |
+| Durum | Geliştirildiği ve denendiği sistem | Yeni; gerçek bilgisayarda henüz denenmedi | Yeni; gerçek bilgisayarda henüz denenmedi |
+| Kurulum | `./limit-akis kur` | `./limit-akis kur` | `.\limit-akis.exe kur` |
+| Paneli açma | `~/.limit-akis/bin/limit-akis panel` | `kur` komutunun yazdığı yol | `kur` komutunun yazdığı yol |
+| Saatli akışları başlatan | LaunchAgent (`dev.limit-akis.saat`) | 0.8.0 ile yeni, denenmedi | 0.8.0 ile yeni, denenmedi |
+| Eklentiye bağlantı | `~/.rustca/chrome-bridge.sock` | Eklentinin bu sistemde de çalışması gerekir; denenmedi | Eklentinin bu sistemde de çalışması gerekir; denenmedi |
+| Orca hesap profilleri | Hook onlara da eklenir | Denenmedi | Denenmedi |
+
+Kaynaktan derlemek için Rust 1.89+ gerekir:
 
 ```sh
 cargo run --release -- kur
-~/.limit-akis/bin/limit-akis panel
 ```
 
-`kur`, programı `~/.limit-akis/bin` içine kopyalar ve Claude Code ayarlarına bir `StopFailure` (`rate_limit`) hook'u ekler: `~/.claude`, `CLAUDE_CONFIG_DIR` ve Orca hesap profilleri. Değişen her ayarın yanında `.limit-akis-yedek` yedeği durur. `kaldir` hook'ları siler. Başka bir program hook'u silerse, açık Claude Code oturumu bir dakika içinde kendi ayarına geri ekler (`~/.limit-akis/onarim.log`); `kaldir` sonrasında eklenmez.
+## Kurulum ne yapar
+
+`kur`, programı `.limit-akis/bin` klasörüne kopyalar ve Claude Code ayarlarına bir `StopFailure` (`rate_limit`) hook'u ekler: `~/.claude`, `CLAUDE_CONFIG_DIR` ve varsa Orca hesap profilleri. Değişen her ayarın yanında `.limit-akis-yedek` yedeği durur. `kaldir` hook'ları siler. Başka bir program hook'u silerse, açık Claude Code oturumu bir dakika içinde kendi ayarına geri ekler (`~/.limit-akis/onarim.log`); `kaldir` sonrasında eklenmez.
 
 | Komut | |
 | :- | :- |
 | `limit-akis panel` | Paneli açar |
-| `limit-akis prompt` | Yapay zekâya verilecek promptu yazar (`\| pbcopy` ile kopyala) |
+| `limit-akis prompt` | Yapay zekâya verilecek promptu yazar |
 | `limit-akis mcp` | Yerel yapay zekâ araçları için MCP sunucusu (stdio) |
 | `limit-akis olay AD` | Olay adı `AD` olan akışları başlatır |
 | `limit-akis dur` | Çalışan akışı durdurur |
@@ -62,9 +85,9 @@ Setler [src/sets.json](src/sets.json) içindedir; `<<ad>>` yerine doldurulan ala
 | :- | :- |
 | Claude Code limiti dolunca | `StopFailure` hook'u ile |
 | Limit yenilenince | Hook, limit mesajındaki yenilenme saatini saklar; akış o saatten bir dakika sonra başlar. Saat okunamazsa bildirim gelir. Gece çalışacaksa "Önce bana sor"u kapat |
-| Her N dakikada bir / her gün saatinde | Böyle bir akış varken dakikada bir bakan LaunchAgent (`dev.limit-akis.saat`) kurulur, kalmayınca silinir. Mac o saatte uykudaysa uyanınca çalışır |
+| Her N dakikada bir / her gün saatinde | Böyle bir akış varken dakikada bir bakan bir sistem zamanlayıcısı kurulur, kalmayınca silinir. Bilgisayar günlük saatte uykudaysa aynı gün uyanınca çalışır |
 | Günler, çalışma saatleri | Saatli akışı yalnız seçtiğin günlerde, aralıklı akışı yalnız `09:00-18:00` gibi bir aralıkta çalıştırır |
-| Olay adı | Herhangi bir betik, Kısayol ya da araç `~/.limit-akis/bin/limit-akis olay AD` der |
+| Olay adı | Herhangi bir betik ya da araç `limit-akis olay AD` komutunu çalıştırır |
 
 **Bitince başlat**: akış başarıyla bitince, "Olay adı" kutusunda bu ad olan akışları başlatır. Birbirini başlatan akışlarda her biri zincirde bir kez çalışır.
 
@@ -92,10 +115,10 @@ Paneldeki **Yapay zekâya yazdır** bölümünde işi anlat, promptu kopyala, Ch
 `kur`, sunucuyu Claude Code'a kendisi ekler. Başka bir yerel araçta (Claude Desktop, Cursor…):
 
 ```json
-{"mcpServers": {"limit-akis": {"command": "/Users/ADIN/.limit-akis/bin/limit-akis", "args": ["mcp"]}}}
+{"mcpServers": {"limit-akis": {"command": "/EV/KLASÖRÜN/.limit-akis/bin/limit-akis", "args": ["mcp"]}}}
 ```
 
-Sunucu yalnız bu Mac'teki programlarla çalışır; tarayıcıdaki sohbetler bağlanamaz, onlar için promptu ve **Kurguyu ve raporu yapay zekâ için kopyala** düğmesini kullan.
+Sunucu yalnız bu bilgisayardaki programlarla çalışır; tarayıcıdaki sohbetler bağlanamaz, onlar için promptu ve **Kurguyu ve raporu yapay zekâ için kopyala** düğmesini kullan.
 
 Araçlar: `list_sets`, `use_set`, `format_guide`, `list_flows`, `get_flow`, `save_flow`, `run_flow`, `run_report`, `stop`. Akış silme yalnız paneldedir.
 
@@ -106,7 +129,7 @@ Araçlar: `list_sets`, `use_set`, `format_guide`, `list_flows`, `get_flow`, `sav
 | Hata anındaki sayfanın iskeleti: etiketler, seçiciler, site adı | O sayfadaki hiçbir yazı, ekran görüntüsü |
 | Döngülerin tur sayıları, adım süreleri, bulgular | Chrome profilin |
 
-Kurgu uyarıları çalıştırmadan verilir: eksik "geri dön", koşulu hiç değişmeyen döngü, son sayfayı yeniden işleyen sayfalama, onaysız ya da iki kez yapılabilecek gönderme, kırılgan seçiciler. Yapay zekânın değiştirdiği akış, sen panelde kapatana kadar her çalışmadan önce Mac'te sana sorar.
+Kurgu uyarıları çalıştırmadan verilir: eksik "geri dön", koşulu hiç değişmeyen döngü, son sayfayı yeniden işleyen sayfalama, onaysız ya da iki kez yapılabilecek gönderme, kırılgan seçiciler. Yapay zekânın değiştirdiği akış, sen panelde kapatana kadar her çalışmadan önce bilgisayarında sana sorar.
 
 ### Döngüler
 
@@ -145,7 +168,7 @@ Hata yeri `1[2].3` gibi yazılır: 1. adımdaki döngünün 2. turunda 3. adım.
 
 ## Sınırlar
 
-- Mac ve Chrome açık, eklenti etkin olmalı. CAPTCHA ve 2FA geçilmez.
+- Bilgisayar ve Chrome açık, eklenti etkin olmalı. CAPTCHA ve 2FA geçilmez.
 - iframe ve shadow DOM içindeki öğeler koordinatla tıklanır; pencere boyutu değişirse kayabilir.
 - Chrome bir siteyi otomatik çeviriyorsa düğmelerin yazısı da değişir. O sitede çeviriyi kapat ya da yazı yerine seçici kullan.
 - Yeni sekmede açılan sayfa için tıklama adımında "Yeni sekme yerine burada aç"ı seç. Ayrı pencereye bağlı giriş ekranları böyle çalışmayabilir.
