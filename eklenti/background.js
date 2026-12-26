@@ -178,7 +178,13 @@ function press(selector) {
   return !!e;
 }
 const textOf = (selector) => { const e = selector ? document.querySelector(selector) : document.body; return e && e.innerText; };
-const scrollTo_ = (to) => window.scrollTo({ top: to === "top" ? 0 : document.documentElement.scrollHeight, behavior: "instant" });
+// Sayfa kaydırıldığını öğrenene kadar bekler; arkadaki sekme seyrek çizilir.
+const scrollTo_ = (to) => new Promise((done) => {
+  const was = scrollY;
+  addEventListener("scroll", done, { once: true });
+  window.scrollTo({ top: to === "top" ? 0 : document.documentElement.scrollHeight, behavior: "instant" });
+  setTimeout(done, scrollY === was ? 0 : 1500);
+}).then(() => true);
 const isReady = () => document.readyState === "complete";
 
 // ---------- fare ve klavye ----------

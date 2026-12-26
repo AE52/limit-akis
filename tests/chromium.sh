@@ -9,7 +9,7 @@ home=$(mktemp -d)
 case "$(uname)" in
   Darwin) data="$home/Library/Application Support/Google/Chrome" ;;
   Linux) data="$home/.config/google-chrome" ;;
-  *) data="$(cygpath -m "$home")/veri"; bin="$(cygpath -m "$bin").exe" ;;
+  *) data="$(cygpath -m "$home")/veri"; bin="$(cygpath -m "$bin")"; bin="${bin%.exe}.exe" ;;
 esac
 mkdir -p "$data" "$home/.claude"
 echo '{}' > "$home/.claude/settings.json"

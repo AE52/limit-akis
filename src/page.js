@@ -68,11 +68,15 @@
     return true;
   };
   // Zaten en alttayken "en alta kaydır" olay üretmez; ilk olayı kaçıran liste bir daha uzamaz. Önce biraz yukarı.
+  // Arkadaki sekme seyrek çizilir: olay gelmeden inilirse iki kaydırma tek kareye sığar ve yine olay olmaz.
   const nudge = () => {
     const e = document.scrollingElement;
     if (!e || scrollY <= 0 || e.scrollHeight - innerHeight - scrollY > 2) return false;
-    scrollTo({ top: Math.max(0, scrollY - 300), behavior: "instant" });
-    return true;
+    return new Promise((done) => {
+      addEventListener("scroll", () => done(true), { once: true });
+      setTimeout(() => done(true), 1500);
+      scrollTo({ top: Math.max(0, scrollY - 300), behavior: "instant" });
+    });
   };
   const leaving = () => document.documentElement.hasAttribute(LEAVING);
   // Geri ve yenile: bu belge gitti mi? Tek sayfalık sitede yalnız adres değişir.
