@@ -178,12 +178,15 @@ function press(selector) {
   return !!e;
 }
 const textOf = (selector) => { const e = selector ? document.querySelector(selector) : document.body; return e && e.innerText; };
-// Sayfa kaydırıldığını öğrenene kadar bekler; arkadaki sekme seyrek çizilir.
+// Sayfa kaydırıldığını öğrenene kadar bekler; arkadaki sekme seyrek çizilir. Olay hiç gelmezse sayfaya biz bildiririz:
+// aşağı indikçe yükleyen liste yoksa orada kalır.
 const scrollTo_ = (to) => new Promise((done) => {
   const was = scrollY;
-  addEventListener("scroll", done, { once: true });
+  let late;
+  addEventListener("scroll", () => { clearTimeout(late); done(); }, { once: true });
   window.scrollTo({ top: to === "top" ? 0 : document.documentElement.scrollHeight, behavior: "instant" });
-  setTimeout(done, scrollY === was ? 0 : 1500);
+  if (scrollY === was) done();
+  else late = setTimeout(() => document.dispatchEvent(new Event("scroll", { bubbles: true })), 1500);
 }).then(() => true);
 const isReady = () => document.readyState === "complete";
 
