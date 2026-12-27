@@ -116,6 +116,10 @@ fn api(name: &str, mut b: Value) -> Result<Value, &'static str> {
             os::open(&store::tables().map_err(disk)?).map_err(disk)?;
             json!({})
         }
+        "uploads" => {
+            os::open(&store::uploads().map_err(disk)?).map_err(disk)?;
+            json!({})
+        }
         "forget" => {
             edit::forget(b["id"].as_str().ok_or("bad_request")?).map_err(disk)?;
             json!({})
@@ -137,7 +141,7 @@ fn api(name: &str, mut b: Value) -> Result<Value, &'static str> {
             Ok(f) => json!({"flow": f}),
             Err(e) => json!({"errors": e}),
         },
-        "sets" => sets::catalog(),
+        "sets" => json!({"sets": sets::catalog(), "en": sets::english()}),
         "useset" => match sets::fill(b["id"].as_str().unwrap_or_default(), &b["values"], false) {
             Ok(f) => json!({"flow": f}),
             Err(e) => json!({"errors": e}),

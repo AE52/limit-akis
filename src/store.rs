@@ -53,6 +53,50 @@ pub fn table(name: &str, text: &str) -> io::Result<()> {
     os::rename(&tmp, &dir.join(format!("{name}.csv")))
 }
 
+/// Akışların siteye yükleyebildiği dosyalar yalnız buradadır: dışarıdan gelen bir akış başka dosyaya ulaşamaz.
+pub fn uploads() -> io::Result<PathBuf> {
+    data()?;
+    let dir = root().join("yuklenecekler");
+    os::private_dir(&dir)?;
+    Ok(dir)
+}
+
+pub const MAX_UPLOAD: u64 = 25 << 20;
+
+pub fn upload(name: &str) -> Result<(String, Vec<u8>), &'static str> {
+    upload_from(&uploads().map_err(|_| "no_file")?, name)
+}
+
+pub fn upload_from(dir: &std::path::Path, name: &str) -> Result<(String, Vec<u8>), &'static str> {
+    if name.contains(['/', '\\']) {
+        return Err("no_file");
+    }
+    // Bağlantı (symlink) klasörün dışını gösterebilir: yalnız dosyanın kendisi.
+    let files = fs::read_dir(dir).into_iter().flatten().flatten()
+        .filter(|f| f.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|f| Some((f.metadata().ok()?.modified().ok()?, f.file_name().into_string().ok()?, f)))
+        .filter(|(_, n, _)| !n.starts_with('.'));
+    let (_, found, file) = files.filter(|(_, n, _)| fits(name.trim(), n)).max_by_key(|(at, ..)| *at).ok_or("no_file")?;
+    if file.metadata().is_ok_and(|m| m.len() > MAX_UPLOAD) {
+        return Err("file_too_large");
+    }
+    Ok((found, fs::read(file.path()).map_err(|_| "no_file")?))
+}
+
+/// Büyük-küçük harfe bakmaz; * herhangi bir yazıdır.
+fn fits(want: &str, name: &str) -> bool {
+    let (want, name) = (want.to_lowercase(), name.to_lowercase());
+    let Some((start, rest)) = want.split_once('*') else { return want == name };
+    let Some(mut left) = name.strip_prefix(start) else { return false };
+    let mut parts: Vec<&str> = rest.split('*').collect();
+    let end = parts.pop().unwrap_or_default();
+    for p in parts {
+        let Some((_, after)) = left.split_once(p) else { return false };
+        left = after;
+    }
+    left.ends_with(end)
+}
+
 pub fn flows() -> io::Result<Vec<Flow>> {
     Ok(serde_json::from_value(read("flows.json", json!([]))?)?)
 }

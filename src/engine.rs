@@ -13,6 +13,8 @@ use crate::flow::{Cond, CondKind, Flow, Step, Target};
 use crate::{store, when};
 
 const PAGE: &str = include_str!("page.js");
+/// Chrome'a giden mesaj en çok 1 MB; base64 üçte bir büyütür.
+const FILE_PART: usize = 600 * 1024 / 3 * 3;
 const MARKED: &str = "[data-limit-akis]";
 /// Yanlış kurulmuş bir döngü sonsuza dek sürmesin.
 const MAX_ACTIONS: u64 = 100_000;
@@ -23,6 +25,8 @@ pub trait Host {
     fn progress(&self, path: &str, actions: u64);
     fn approve(&self, text: &str) -> bool;
     fn notify(&self, text: &str);
+    /// Yüklenecekler klasöründen dosyanın adı ve içeriği.
+    fn file(&self, name: &str) -> Result<(String, Vec<u8>), &'static str> { store::upload(name) }
 }
 
 #[derive(Debug, PartialEq)]
@@ -467,6 +471,26 @@ impl<'a> Engine<'a> {
                 self.rest(Duration::from_millis(500))?;
                 self.settled()
             }
+            Step::Upload { target, value } => {
+                let (name, body) = self.host.file(&self.fill(value, false)?).map_err(End::Fail)?;
+                let aimed = target.selector.is_some() || target.text.is_some();
+                if aimed { self.locate(target, false)?; }
+                if !self.poll(self.patience, || Ok(self.js("hasFile", json!([aimed]))? == true))? {
+                    return Err(End::Fail("no_file_field"));
+                }
+                self.js("arm", json!([]))?;
+                self.js("filePart", json!([Value::Null]))?;
+                for part in body.chunks(FILE_PART) {
+                    if self.js("filePart", json!([base64(part)]))? != true {
+                        return Err(End::Fail("step_failed"));
+                    }
+                }
+                if self.js("attach", json!([aimed, name, mime(&name)]))? != true {
+                    return Err(End::Fail("no_file_field"));
+                }
+                self.rest(Duration::from_millis(500))?;
+                self.settled()
+            }
             Step::Calc { name, formula, keep } => {
                 // Toplanan değer ilk turda henüz yoktur: 0 sayılır.
                 let n = calc(formula, |v| match self.value(v) {
@@ -623,6 +647,39 @@ fn saves(steps: &[Step]) -> Vec<&str> {
 }
 
 /// Yeniden denemenin ya da turu atlamanın çözmeyeceği hatalar.
+fn base64(bytes: &[u8]) -> String {
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    bytes.chunks(3).flat_map(|c| {
+        let n = c.iter().fold(0u32, |n, &b| n << 8 | b as u32) << (8 * (3 - c.len()));
+        (0..4).map(move |i| if i > c.len() { '=' } else { ABC[(n >> (18 - 6 * i)) as usize & 63] as char })
+    }).collect()
+}
+
+/// Siteler çoğu kez dosyanın türüne bakar.
+fn mime(name: &str) -> &'static str {
+    match name.rsplit('.').next().unwrap_or_default().to_lowercase().as_str() {
+        "pdf" => "application/pdf",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "txt" => "text/plain",
+        "csv" => "text/csv",
+        "html" => "text/html",
+        "json" => "application/json",
+        "xml" => "text/xml",
+        "zip" => "application/zip",
+        "doc" => "application/msword",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xls" => "application/vnd.ms-excel",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "mp3" => "audio/mpeg",
+        "mp4" => "video/mp4",
+        _ => "",
+    }
+}
+
 fn fatal(code: &str) -> bool {
     matches!(code, "cancelled" | "declined" | "step_limit" | "tab_closed" | "stopped" | "chrome_not_connected" | "chrome_disconnected" | "blocked_site" | "no_item" | "unknown_var" | "no_data" | "bad_formula")
 }

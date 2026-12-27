@@ -107,6 +107,9 @@ impl Check {
                 self.errors.push(format!("{at}: text ya da selector gerekli"));
             }
         }
+        if kind == "upload" && v["value"].as_str().is_none_or(|s| s.trim().is_empty() || s.contains(['/', '\\'])) {
+            self.errors.push(format!("{at}.value: yalnız dosya adı olmalı, klasör yolu değil; ör. rapor.pdf ya da *.pdf"));
+        }
         if !matches!(v["dialog"].as_str(), None | Some("" | "ok" | "cancel")) {
             self.errors.push(format!("{at}.dialog: ok ya da cancel olmalı"));
         }
@@ -123,7 +126,7 @@ impl Check {
             self.url(&v["url"], &format!("{at}.url"));
         }
         if !matches!(kind, "click" | "save") {
-            let texts = [&v["value"], &v["url"], &v["cond"]["value"], &v["cond"]["than"], if matches!(kind, "type" | "select") { &Value::Null } else { &v["text"] }];
+            let texts = [&v["value"], &v["url"], &v["cond"]["value"], &v["cond"]["than"], if matches!(kind, "type" | "select" | "upload") { &Value::Null } else { &v["text"] }];
             for t in texts.into_iter().filter_map(Value::as_str) {
                 self.vars(t, at, inside);
             }

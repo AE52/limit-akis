@@ -722,6 +722,24 @@
     }
    },
    {
+    "id": "form-dosya",
+    "name": "Dosya yükle",
+    "about": "Klasördeki en yeni dosyayı siteye yükler, sana sorar, gönderir.",
+    "fields": [
+     {"key": "url", "kind": "url", "label": "Sayfanın adresi"},
+     {"key": "yer", "kind": "text", "label": "Dosya seçme düğmesinin yazısı", "hint": "Ekranda görünen yazısı", "default": "Dosya seç"},
+     {"key": "dosya", "kind": "text", "label": "Dosya adı", "hint": "Dosyayı paneldeki “Yüklenecek dosyalar” klasörüne koy. *.pdf en yeni PDF'i seçer", "default": "*"},
+     {"key": "dugme", "kind": "text", "label": "Gönder düğmesinin yazısı", "hint": "Ekranda görünen yazısı", "default": "Gönder"}
+    ],
+    "flow": {
+     "name": "Dosya yükle",
+     "goal": "Klasördeki en yeni dosyayı siteye yükler, sana sorar, gönderir.",
+     "url": "<<url>>",
+     "keepTab": true,
+     "steps": [{"type": "upload", "text": "<<yer>>", "value": "<<dosya>>"}, {"type": "approve", "text": "Dosya gönderilsin mi?"}, {"type": "click", "text": "<<dugme>>"}]
+    }
+   },
+   {
     "id": "form-liste",
     "name": "Listeden form doldur",
     "about": "Her satır için formu baştan açıp doldurur ve gönderir. Başta bir kez sorar.",

@@ -97,6 +97,13 @@ pub enum Step {
         target: Target,
         value: String,
     },
+    /// Yüklenecekler klasöründeki dosyayı sayfadaki dosya alanına koyar. Hedef boşsa sayfadaki tek alan.
+    Upload {
+        #[serde(flatten)]
+        target: Target,
+        /// Dosya adı; * her şeyin yerine geçer ve en yeni uyan dosya seçilir.
+        value: String,
+    },
     Calc {
         name: String,
         formula: String,

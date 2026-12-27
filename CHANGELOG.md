@@ -2,6 +2,15 @@
 
 Önemli değişiklikler bu dosyada tutulur. Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenindedir. Kayıtlı ilk sürüm 0.2.0'dır.
 
+## [0.11.0] - 2026-12-27
+
+*English: flows can upload files, and the ready-made sets are now fully in English when the panel is in English.*
+
+### Eklendi
+
+- **Dosya yükle** adımı ve hazır akışı. Dosyalar yalnız `~/.limit-akis/yuklenecekler` klasöründen alınır (panelde "Yüklenecek dosyalar"); dışarıdan gelen bir akış başka dosyana ulaşamaz. `*.pdf` en yeni PDF'i seçer. Dosya başına sınır 25 MB.
+- Hazır setler İngilizce panelde artık İngilizce: adlar, açıklamalar, alanlar ve arama.
+
 ## [0.10.0] - 2026-12-27
 
 *English: click steps can answer the site's "Are you sure?" dialog, flows can be moved from Rustca to the built-in extension in one click, and the extension's switch, Cancel and self-update are now tested.*

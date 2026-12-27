@@ -70,13 +70,13 @@ If you happen to have Rustca Chrome Köprüsü on your computer, that works too;
 
 ![Ready-made sets](docs/setler.png)
 
-In the panel press **Ready-made sets** (Hazır setler), pick one, press **Open the page** (Sayfayı aç), show it the rows and buttons by clicking them in the screenshot, then **Add to my flows** (Akışlarıma ekle). There are 63 flows:
+In the panel press **Ready-made sets** (Hazır setler), pick one, press **Open the page** (Sayfayı aç), show it the rows and buttons by clicking them in the screenshot, then **Add to my flows** (Akışlarıma ekle). There are 64 flows:
 
 | Set | Flows |
 | :- | :- |
 | **Try it now** (8) | Book prices, page by page · Go inside each book · A list that grows as you scroll · Wait for a slow page · Search from a list · Fill in a form, check the result · Price condition · Collect links first, then visit them |
 | **Collect data** (15) | List on one page · List across pages · Details of every row · Details across all pages · A list that grows as you scroll · List with a "Load more" button · Visit a list of addresses · Numbered pages · Search results · Daily log · Link addresses · Links first, then details · New records only · Column total · Part of a text |
-| **Forms and records** (7) | Single form · Fill in forms from a list · Forms, asking on every row · Find and change records · Check whether a record exists · Choose from a menu and list · Filter the last few days |
+| **Forms and records** (8) | Single form · Upload a file · Fill in forms from a list · Forms, asking on every row · Find and change records · Check whether a record exists · Choose from a menu and list · Filter the last few days |
 | **Bulk actions** (7) | Items that vanish once handled · The button on every row · Only rows that match · Buttons on every page · Select and apply · A button at each address · Only new arrivals |
 | **Watch and notify** (14) | Text appears · Text disappears · Button becomes active · Value changes · Price drops · Number passes a limit · Price tracking for many products · New record arrives · Is the site up · Wait until done · Additions to a list · Watch during working hours · Old and new value · Notify by status in a list |
 | **AI and limits** (6) | Write a message when the limit runs out · Press a button when the limit runs out · Set a status when the limit runs out · Question queue · Notify when a long answer finishes · Write a message when the limit resets |
@@ -108,6 +108,8 @@ The sets live in [src/sets.json](src/sets.json); each `<<name>>` is replaced by 
 **Start when done** (Bitince başlat): when the flow finishes successfully, it starts the flows that have this name in their "Event name" box. When flows start one another, each runs once per chain.
 
 **Start on error** (Hata olursa başlat): when the flow stops with an error, it starts another flow in the same way; not if you stopped it or declined approval.
+
+The **Upload a file** step takes files only from `~/.limit-akis/yuklenecekler`; **Files to upload** in the panel opens that folder. `*.pdf` picks the newest PDF. Sites that create the upload field only when the button is pressed are not supported.
 
 **Also write to a CSV file** (CSV dosyasına da yaz): each run writes what it saved to a file in `~/.limit-akis/tablolar`; **Open the CSV folder** in the panel takes you there.
 

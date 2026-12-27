@@ -22,6 +22,7 @@ impl Host for User {
     fn stopped(&self) -> bool { false }
     fn progress(&self, _: &str, _: u64) {}
     fn approve(&self, _: &str) -> bool { self.asked.fetch_add(1, Ordering::Relaxed); true }
+    fn file(&self, name: &str) -> Result<(String, Vec<u8>), &'static str> { assert_eq!(name, "*.txt"); Ok(("rapor ş.txt".into(), "ş".repeat(700_000).into_bytes())) }
     fn notify(&self, t: &str) { self.said.lock().unwrap().push(t.into()) }
 }
 
@@ -86,6 +87,7 @@ fn site() -> (String, Log) {
                 "/sec" => format!("<label>Yıl <select id=yil onchange=\"location='/sec?y='+this.value\"><option value=''>Seç</option><option value=1>2025 yılı</option><option value=2>2026 yılı</option></select></label><table><tbody>{}</tbody></table>", if get("y") == "2" { row(1) + &row(2) } else { String::new() }),
                 "/suz" => format!("{send}<input id=i type=date><input id=s><button onclick=\"log((new Date(s.value.split('.').reverse().join('-'))-new Date(i.value))/864e5+' gün');document.querySelector('tbody').innerHTML='{}'\">Listele</button><table><tbody></tbody></table>", row(1).replace('<', "&lt;").replace('>', "&gt;")),
                 "/sekme" => "<a href=/urun/1 target=_blank>Bağlantı</a><button onclick=\"setTimeout(()=>window.open('/urun/2'),300)\">Betik</button><form action=/urun/3 target=_blank><button>Form</button></form><img src=/r.png width=20 height=20>".into(),
+                "/yukle" => format!("{send}<input type=file><div><button onclick=f.click()>Dosya seç</button><input type=file id=f hidden onchange=\"n.textContent=this.files[0].name\"></div><p id=n></p><button onclick=\"f.files[0].text().then(t=>log([f.files[0].name,f.files[0].type,t.length,new Set(t).size].join(',')))\">Gönder</button>"),
                 "/kutu" => "<button onclick=\"s.textContent=confirm('Emin misiniz?')?'Silindi':'Vazgeçildi'\">Sil</button><button onclick=\"s.textContent=prompt('Ad?','Ali')\">Ad</button><button onclick=\"alert('Tamam');s.textContent='Uyarıldı'\">Uyar</button><p id=s>-</p>".into(),
                 "/menu" => "<a href=/raporlar>Raporlar</a>".into(),
                 "/raporlar" => "<a href=/aylik>Aylık</a>".into(),
@@ -124,6 +126,7 @@ fn cases() -> Vec<Case> {
     add("topla-arama", list("/ara", json!({"kelimeler": "çam\nmeşe", "a": td})), 1, json!({"sütun 1": ["çam 1", "çam 2", "meşe 1", "meşe 2"]}), &[], &[], 0);
     add("topla-gunluk", json!({"url": "@/urun/3", "d1": "#fiyat"}), 1, json!({"bilgi 1": ["30 TL"]}), &[], &[], 0);
 
+    add("form-dosya", json!({"url": "@/yukle", "dosya": "*.txt"}), 1, none.clone(), &["rapor ş.txt,text/plain,700000,1"], &[], 1);
     add("form-tek", json!({"url": "@/form", "f1": "Ad", "v1": "Ayşe", "f2": "E-posta", "v2": "a@b"}), 1, none.clone(), &["Ayşe,a@b"], &[], 1);
     let form = json!({"url": "@/form", "satirlar": "Ayşe;a@b\nIşık;i@b", "f1": "Ad", "f2": "E-posta"});
     add("form-liste", form.clone(), 1, none.clone(), &["Ayşe,a@b", "Işık,i@b"], &[], 1);

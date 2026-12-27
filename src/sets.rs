@@ -9,6 +9,11 @@ use crate::import;
 
 static SETS: LazyLock<Value> = LazyLock::new(|| serde_json::from_str(include_str!("sets.json")).expect("sets.json geçerli"));
 
+/// Setlerde geçen Türkçe yazıların İngilizcesi; panel kullanır.
+pub fn english() -> Value {
+    serde_json::from_str(include_str!("sets.en.json")).expect("sets.en.json geçerli")
+}
+
 fn items() -> impl Iterator<Item = &'static Value> {
     SETS.as_array().into_iter().flatten().flat_map(|s| s["items"].as_array().into_iter().flatten())
 }

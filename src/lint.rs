@@ -43,6 +43,7 @@ pub fn outline(steps: &Value) -> String {
         let mut say = match kind(s) {
             "click" => format!("tıkla: {}{}{}", target(s), if s["here"] == true { " (yeni sekme yerine bu sekmede)" } else { "" }, match s["dialog"].as_str() { Some("ok") => ", çıkan kutuda Tamam", Some("cancel") => ", çıkan kutuda İptal", _ => "" }),
             "select" => format!("menüden seç: {} ← {}", target(s), t("value")),
+            "upload" => format!("dosya yükle: {} ← {}", target(s), t("value")),
             "calc" => format!("hesapla: \"{}\" = {}{}", t("name"), t("formula"), if s["keep"] == true { ", sütuna ekle" } else { "" }),
             "type" => format!("yaz: {} ← {}{}", target(s), t("value"), if s["submit"] == true { ", Enter" } else { "" }),
             "save" => format!("{}: {}{} → {} \"{}\"", if s["temp"] == true { "hatırla" } else { "kaydet" }, target(s), [("", "attr"), ("sonrası: ", "after"), ("öncesi: ", "before")].iter().filter(|(_, k)| !t(k).is_empty()).map(|(n, k)| format!(" ({n}{})", t(k))).collect::<String>(), if s["temp"] == true { "değişken" } else { "sütun" }, t("name")),
@@ -136,7 +137,7 @@ fn check(steps: &Value, prefix: &str, retrying: bool, mut asked: bool, out: &mut
         if k == "forEach" && has(inner, &["click", "goto"]) && !has(inner, &["back"]) {
             warn("Döngüde sayfa değişiyorsa sonraki turda öğeler bulunamaz: turun sonuna back ekle. Tıklama sayfayı değiştirmiyorsa sorun yok.");
         }
-        if k == "while" && !has(inner, &["click", "type", "select", "key", "goto", "reload", "scroll", "back", "sleep", "break", "waitText"]) {
+        if k == "while" && !has(inner, &["click", "type", "select", "upload", "key", "goto", "reload", "scroll", "back", "sleep", "break", "waitText"]) {
             warn("Döngünün içi koşulu değiştirmiyor: en çok sınırına kadar döner.");
         }
         if k == "repeat" && let Some(last) = list(inner).last() && kind(last) == "if" && has(&last["steps"], &["click"]) && !has(&last["otherwise"], &["break"]) {

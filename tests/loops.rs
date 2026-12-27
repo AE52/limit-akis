@@ -44,6 +44,9 @@ impl Browser for Fake {
                     }
                     "arm" | "stamp" | "fresh" => some(json!(true)),
                     "asked" => some(json!(self.asks.get())),
+                    "hasFile" => some(json!(self.items > 0)),
+                    "filePart" => some(json!(true)),
+                    "attach" => { self.typed.borrow_mut().push(args[1].as_str().unwrap().into()); some(json!(true)) }
                     "disarm" => some(json!(true)),
                     "dated" | "nudge" => some(json!(false)),
                     "attr" => some(json!(format!("https://x/{}", self.marks.borrow().len()))),
@@ -207,7 +210,7 @@ fn prompt_documents_every_step_and_its_example_is_valid() {
     assert_eq!((f.daily_time(), f.confirm, f.enabled), (Some((9, 0)), true, false));
     let e = serde_json::from_value::<Step>(json!({"type": "?"})).unwrap_err().to_string();
     let kinds: Vec<_> = e.split('`').skip(3).step_by(2).collect();
-    assert_eq!(kinds.len(), 23, "{e}");
+    assert_eq!(kinds.len(), 24, "{e}");
     for k in kinds {
         assert!(PROMPT.contains(&format!("\"type\":\"{k}\"")), "promptta yok: {k}");
     }
@@ -596,4 +599,40 @@ fn an_unanswered_dialog_stops_the_step() {
     assert_eq!(go(&f, click).0, Err(End::Fail("dialog")));
     let with = |d: &str| parse(&json!({"name": "a", "url": "https://a", "steps": [{"type": "click", "text": "Sil", "dialog": d}]}).to_string());
     assert!(with("ok").is_ok() && with("evet").unwrap_err()[0].contains("dialog"));
+}
+
+#[test]
+fn uploads_come_only_from_their_folder() {
+    let dir = std::env::temp_dir().join(format!("limit-akis-yukle-{}", std::process::id()));
+    let up = dir.join("yuklenecekler");
+    std::fs::create_dir_all(&up).unwrap();
+    std::fs::write(dir.join("gizli.pdf"), "x").unwrap();
+    for f in ["Eski.pdf", ".sakli.pdf", "Rapor 1.PDF", "not.txt"] { std::fs::write(up.join(f), f).unwrap(); }
+    let old = std::time::SystemTime::now() - Duration::from_secs(900);
+    std::fs::File::options().write(true).open(up.join("Eski.pdf")).unwrap().set_modified(old).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(dir.join("gizli.pdf"), up.join("yol.pdf")).unwrap();
+    let get = |n: &str| limit_akis::store::upload_from(&up, n).map(|(n, _)| n);
+    assert_eq!([get("*.pdf"), get("eski.pdf"), get("E*.p*f"), get("not*")], ["Rapor 1.PDF", "Eski.pdf", "Eski.pdf", "not.txt"].map(|s| Ok(s.to_string())));
+    for bad in ["../gizli.pdf", "gizli.pdf", "yol.pdf", ".sakli.pdf", "*.docx", "", "/etc/hosts"] { assert_eq!(get(bad), Err("no_file"), "{bad}"); }
+    std::fs::remove_dir_all(&dir).unwrap();
+    let ok = |v: &str| parse(&json!({"name": "a", "url": "https://a", "steps": [{"type": "upload", "value": v}]}).to_string()).is_ok();
+    assert!(ok("*.pdf") && !ok("/etc/hosts") && !ok(""));
+}
+
+#[test]
+fn every_set_text_has_english() {
+    let en = sets::english();
+    let mut missing = vec![];
+    let mut need = |v: &Value| if let Some(t) = v.as_str() && en[t].as_str().is_none_or(str::is_empty) { missing.push(t.to_string()) };
+    for s in sets::catalog().as_array().unwrap() {
+        need(&s["name"]);
+        need(&s["about"]);
+        for i in s["items"].as_array().unwrap() {
+            need(&i["name"]);
+            need(&i["about"]);
+            for f in i["fields"].as_array().unwrap() { need(&f["label"]); need(&f["hint"]); }
+        }
+    }
+    assert!(missing.is_empty(), "{missing:#?}");
 }

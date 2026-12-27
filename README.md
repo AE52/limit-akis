@@ -70,13 +70,13 @@ Bilgisayarında Rustca Chrome Köprüsü varsa o da kullanılabilir; gerekli de�
 
 ![Hazır setler](docs/setler.png)
 
-Panelde **Hazır setler**'e bas, birini seç, **Sayfayı aç** deyip satırları ve düğmeleri ekran görüntüsünde tıklayarak göster, **Akışlarıma ekle**. 63 akış var:
+Panelde **Hazır setler**'e bas, birini seç, **Sayfayı aç** deyip satırları ve düğmeleri ekran görüntüsünde tıklayarak göster, **Akışlarıma ekle**. 64 akış var:
 
 | Set | Akışlar |
 | :- | :- |
 | **Hemen dene** (8) | Kitap fiyatları, sayfa sayfa · Kitapların içine gir · Kaydırdıkça uzayan liste · Geç gelen sayfayı bekle · Listeden arama yap · Form doldur, sonucu denetle · Fiyat koşulu · Önce bağlantıları topla, sonra gez |
 | **Veri topla** (15) | Tek sayfadaki liste · Sayfa sayfa liste · Her satırın ayrıntısı · Bütün sayfaların ayrıntıları · Kaydırdıkça uzayan liste · "Daha fazla" düğmeli liste · Adres listesini gez · Numaralı sayfalar · Arama sonuçları · Günlük kayıt defteri · Bağlantı adresleri · Önce bağlantılar, sonra ayrıntılar · Yalnız yeni kayıtlar · Sütunun toplamı · Yazının bir parçası |
-| **Form ve kayıt** (7) | Tek form · Listeden form doldur · Her satırda sorarak form · Kayıtları bul ve değiştir · Kayıt var mı denetle · Menüden seçip listele · Son günleri süz |
+| **Form ve kayıt** (8) | Tek form · Dosya yükle · Listeden form doldur · Her satırda sorarak form · Kayıtları bul ve değiştir · Kayıt var mı denetle · Menüden seçip listele · Son günleri süz |
 | **Toplu işlem** (7) | İşlenince kaybolanlar · Her satırdaki düğme · Yalnız koşula uyanlar · Bütün sayfalardaki düğmeler · Seç ve uygula · Adres listesinde düğme · Yalnız yeni gelenler |
 | **İzle ve haber ver** (14) | Yazı çıkınca · Yazı kaybolunca · Düğme açılınca · Değer değişince · Fiyat düşünce · Sayı aşınca · Çok ürünlü fiyat takibi · Yeni kayıt gelince · Site ayakta mı · Bitene kadar bekle · Listeye eklenenler · Mesai saatlerinde izle · Eskisi ve yenisi · Listede duruma göre haber |
 | **Yapay zekâ ve limit** (6) | Limit dolunca mesaj yaz · Limit dolunca düğmeye bas · Limit dolunca durum yaz · Soru sırası · Uzun cevap bitince haber ver · Limit yenilenince mesaj yaz |
@@ -108,6 +108,8 @@ Setler [src/sets.json](src/sets.json) içindedir; `<<ad>>` yerine doldurulan ala
 **Bitince başlat**: akış başarıyla bitince, "Olay adı" kutusunda bu ad olan akışları başlatır. Birbirini başlatan akışlarda her biri zincirde bir kez çalışır.
 
 **Hata olursa başlat**: akış hatayla durunca aynı şekilde başka bir akışı başlatır; sen durdurduysan ya da onay vermediysen başlatmaz.
+
+**Dosya yükle** adımı dosyayı yalnız `~/.limit-akis/yuklenecekler` klasöründen alır; paneldeki **Yüklenecek dosyalar** o klasörü açar. `*.pdf` en yeni PDF'i seçer. Yükleme alanını düğmeye basınca oluşturan siteler desteklenmez.
 
 **CSV dosyasına da yaz**: kaydedilenler her çalışmada `~/.limit-akis/tablolar` içindeki dosyaya yazılır; paneldeki **CSV klasörünü aç** ile bulunur.
 

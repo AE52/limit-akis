@@ -97,6 +97,32 @@
   const fresh = (reload) => { const was = document.documentElement.getAttribute(OLD); return was === null || (!reload && was !== location.href); };
   const missed = () => document.documentElement.hasAttribute(WAIT) && !!document.querySelector(`[${MARK}]:not(:disabled)`);
   const focus = () => { const e = document.querySelector(`[${MARK}]`); e?.focus(); return !!e; };
+  // Dosya alanı çoğu kez gizlidir, görünen onun düğmesidir: düğmeye en yakın tek alan aranır.
+  const FILE = Symbol.for("limit-akis-dosya");
+  const fileField = (aimed) => {
+    const list = (e) => [...e.querySelectorAll("input[type=file]:not(:disabled)")];
+    if (!aimed) { const l = list(document); return l.length === 1 ? l[0] : null; }
+    const m = document.querySelector(`[${MARK}]`);
+    if (m?.matches("input[type=file]")) return m;
+    if (m?.control?.matches("input[type=file]")) return m.control;
+    for (let e = m; e; e = e.parentElement) { const l = list(e); if (l.length) return l.length === 1 ? l[0] : null; }
+    return null;
+  };
+  const hasFile = (aimed) => !!fileField(aimed);
+  const filePart = (b64) => {
+    if (b64 === null) window[FILE] = []; else if (window[FILE]) window[FILE].push(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))); else return false;
+    return true;
+  };
+  const attach = (aimed, name, type) => {
+    const e = fileField(aimed), parts = window[FILE];
+    delete window[FILE];
+    if (!e || !parts) return false;
+    const d = new DataTransfer();
+    d.items.add(new File(parts, name, { type }));
+    e.files = d.files;
+    tell(e);
+    return true;
+  };
   const attr = (n) => {
     const e = document.querySelector(`[${MARK}]`);
     if (n === "value") return e.type === "password" ? null : e.value ?? null;
@@ -215,5 +241,5 @@
     out.push(...all(document, ACT + ",h1,h2").filter((e) => !lists.some((l) => l.parent.contains(e))).slice(0, safe ? 40 : 80).map((e) => line(e, safe ? code(e) : unique(e))));
     return out.join("\n");
   };
-  return { count, outline, diag, mark, arm, disarm, asked, missed, leaving, stamp, fresh, focus, attr, choose, dated, nudge, cond, pick };
+  return { count, outline, diag, mark, arm, disarm, hasFile, filePart, attach, asked, missed, leaving, stamp, fresh, focus, attr, choose, dated, nudge, cond, pick };
 })()
