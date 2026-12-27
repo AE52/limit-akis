@@ -29,6 +29,11 @@ impl Panel {
         }
     }
     fn idle(&self) { self.until("!/…$/.test($('msg').textContent)") }
+    /// Sıradaki kayıtlar diske yazılana ve mesajı görünene kadar bekler.
+    fn stored(&self) {
+        self.js("window.written=false,saved.catch(()=>{}).then(()=>setTimeout(()=>{written=true},50)),1");
+        self.until("written");
+    }
     fn press(&self, js: &str) { self.js(&format!("({js}).click(),1")); self.idle() }
     /// Ekran görüntüsünde, sitedeki öğenin ortasına tıklar.
     fn mark(&self, x: u32, y: u32) {
@@ -555,13 +560,16 @@ fn steps_move_and_the_panel_speaks_english() {
     assert_eq!(p.js("cur.steps[0].submit"), true);
 
     // Silinen adım geri gelir, yinelenir; yazı alanındaki ⌘Z tarayıcınındır.
+    // Yavaş makinedeki gibi: kayıt gecikse de sonuç aynıdır.
+    p.js("window.fast=api,api=async(m,b)=>{if(m==='put')await new Promise(r=>setTimeout(r,300));return fast(m,b)},1");
+    let press = |js: &str| { p.press(js); p.stored(); };
     let kinds = "JSON.stringify(cur.steps.map(s=>s.type))";
     let before = at("canon(cur.steps)");
-    p.press("$('root').querySelector('[data-f=\"0:x\"]')");
+    press("$('root').querySelector('[data-f=\"0:x\"]')");
     assert_eq!((at(kinds), p.js("$('msgu').hidden")), (r#"["forEach"]"#.into(), json!(false)));
-    p.press("$('msgu')");
+    press("$('msgu')");
     assert_eq!(at("canon(cur.steps)"), before);
-    let key = |on: &str, shift: bool| { p.js(&format!("{on}.dispatchEvent(new KeyboardEvent('keydown',{{key:'z',metaKey:true,shiftKey:{shift},bubbles:true,cancelable:true}})),1")); p.idle(); };
+    let key = |on: &str, shift: bool| { p.js(&format!("{on}.dispatchEvent(new KeyboardEvent('keydown',{{key:'z',metaKey:true,shiftKey:{shift},bubbles:true,cancelable:true}})),1")); p.stored(); };
     key("document.body", true);
     assert_eq!(at(kinds), r#"["forEach"]"#);
     key("$('name')", false);
@@ -569,10 +577,10 @@ fn steps_move_and_the_panel_speaks_english() {
     key("document.body", false);
     assert_eq!((at("canon(cur.steps)"), p.js("$('redo').disabled")), (before.clone(), json!(false)));
     // Kapatılan adım yerinde durur, dosyaya öyle yazılır.
-    p.press("$('root').querySelector('[data-f=\"0:o\"]')");
+    press("$('root').querySelector('[data-f=\"0:o\"]')");
     assert_eq!((p.js("$('root').querySelector('li').classList.contains('off')"), &read(&dir, "flows.json")[0]["steps"][0]["off"]), (json!(true), &json!(true)));
     p.shot("kapali.png");
-    p.press("$('root').querySelector('[data-f=\"0:o\"]')");
+    press("$('root').querySelector('[data-f=\"0:o\"]')");
     assert_eq!(at("canon(cur.steps)"), before);
     // Son çalışmanın durduğu adım işaretlenir; akış değişince işaret kalkar.
     let steps: Vec<limit_akis::flow::Step> = serde_json::from_value(p.js("cur.steps")).unwrap();
@@ -581,13 +589,15 @@ fn steps_move_and_the_panel_speaks_english() {
     std::fs::write(dir.join("data/runs.json"), run.to_string()).unwrap();
     p.until("document.querySelectorAll('#root li.bad').length===1&&!!document.querySelector('#runs .see')");
     assert_eq!(p.js("[document.querySelector('#root li.bad').at.s.type,document.querySelectorAll('#root .why').length]"), json!(["save", 1]));
-    p.press("document.querySelector('#runs .see')");
+    press("document.querySelector('#runs .see')");
     p.shot("durdu.png");
-    p.press("$('root').querySelector('[data-f=\"1:o\"]')");
+    press("$('root').querySelector('[data-f=\"1:o\"]')");
     p.until("!document.querySelector('#root li.bad')");
-    p.press("$('undo')");
+    press("$('undo')");
     p.js("cur.dailyAt='23:59',save(),1");
     p.until("$('nextS').textContent.includes('23:59')");
+
+    p.js("api=fast,1");
 
     // Tetikleyicinin özeti ve İngilizcesi. Çerez, testten önceki haline döner.
     p.js("Object.assign(cur,{dailyAt:'09:00',days:[1,2,3,4,5]}),draw(),1");
