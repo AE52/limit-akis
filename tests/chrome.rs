@@ -582,6 +582,12 @@ fn steps_move_and_the_panel_speaks_english() {
     p.shot("kapali.png");
     press("$('root').querySelector('[data-f=\"0:o\"]')");
     assert_eq!(at("canon(cur.steps)"), before);
+    // Kayıt sürerken dosyadan okunan eski hal, yeni değişikliğin üstüne yazmaz.
+    p.js("window.adopted=0,window.takeIn=adopt,adopt=n=>{if(canon(n)!==canon(S.flows))adopted++;takeIn(n)},api=async(m,b)=>{if(m==='put')await new Promise(r=>setTimeout(r,1500));return fast(m,b)},1");
+    for _ in 0..2 {
+        press("$('root').querySelector('[data-f=\"0:o\"]')");
+    }
+    assert_eq!((at("canon(cur.steps)"), p.js("adopted")), (before.clone(), json!(0)));
     // Son çalışmanın durduğu adım işaretlenir; akış değişince işaret kalkar.
     let steps: Vec<limit_akis::flow::Step> = serde_json::from_value(p.js("cur.steps")).unwrap();
     let id = at("cur.id");

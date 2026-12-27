@@ -177,7 +177,7 @@ const MENU=[["Döngüler",[["repeat","Ör. 3 sayfa gez"],["forEach","Tablo satı
 const LOOP=["repeat","forEach","forList","forSaved","while","retry"],tone=k=>LOOP.includes(k)?"loop":k==="if"?"cond":k==="save"||k==="calc"?"data":"";
 const LOOPI="M4 12V9a3 3 0 0 1 3-3h12m-3-3l3 3-3 3M20 12v3a3 3 0 0 1-3 3H5m3 3l-3-3 3-3",ICON={undo:"M9 5L4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3",redo:"M15 5l5 5-5 5M20 10H10a5 5 0 0 0 0 10h3",off:"M12 3v9M6.5 7a8 8 0 1 0 11 0",upload:"M12 20V8m-5 5l5-5 5 5M5 4h14",click:"M5 3l14 8-6 2-2 6z",type:"M4 20h4L19 9l-4-4L4 16z",select:"M4 5h16v14H4zM8 10l4 4 4-4",save:"M12 4v11m-5-5l5 5 5-5M5 20h14",calc:"M5 7h6M8 4v6M14 7h5M5 17h6M14 15h5M14 19h5",waitText:"M12 3a9 9 0 1 0 .01 0M12 7v5l3 2",sleep:"M12 3a9 9 0 1 0 .01 0M12 7v5l3 2",goto:"M5 12h14m-6-6l6 6-6 6",key:"M20 6v6H6m4-4l-4 4 4 4",scroll:"M12 4v16m-5-5l5 5 5-5M7 9l5-5 5 5",back:"M19 12H5m6-6l-6 6 6 6",reload:"M20 12a8 8 0 1 1-2.5-5.8M20 4v5h-5",approve:"M12 3a9 9 0 1 0 .01 0M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17v.01",notify:"M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",if:"M6 4v16M6 12h6a5 5 0 0 0 5-5V4m-3 3l3-3 3 3",break:"M14 4h5v16h-5M4 12h10m-4-4l4 4-4 4",continue:"M5 5l9 7-9 7zM18 5v14",grip:"M9 6v.01M15 6v.01M9 12v.01M15 12v.01M9 18v.01M15 18v.01"};
 const icon=k=>{const n="http://www.w3.org/2000/svg",s=document.createElementNS(n,"svg"),p=document.createElementNS(n,"path");s.setAttribute("viewBox","0 0 24 24");s.setAttribute("aria-hidden","true");p.setAttribute("d",ICON[k]||LOOPI);s.append(p);return s};
-let S={flows:[],runs:[],results:{},running:null},cur=null,tab=null,view=null,target=null,dest=null,saved=Promise.resolve(),edits=0;
+let S={flows:[],runs:[],results:{},running:null},cur=null,tab=null,view=null,target=null,dest=null,saved=Promise.resolve(),edits=0,writing=0;
 async function api(m,b={}){const r=await fetch("/api/"+m,{method:"POST",headers:{"x-token":token,"content-type":"application/json"},body:JSON.stringify(b)}).catch(()=>{throw Error(T("Panel kapanmış; yeniden aç."))});if(!r.ok)throw Error(T("Panel oturumu geçersiz; paneli yeniden aç."));const j=await r.json();if(j.error)throw Error(why(j.error));return j}
 // Mesaj sağ altta durur; hata kapatılana ya da yeni işe kadar kalır.
 let hush;const tell=(m,bad)=>{clearTimeout(hush);$("msg").textContent=m;$("msgu").hidden=!m||m!==T("Adım silindi.");$("toast").className=bad?"err":"";if(m&&!bad&&!/…$/.test(m))hush=setTimeout(()=>$("toast").className="gone",1e4)};
@@ -193,7 +193,9 @@ function track(f){const p=pastOf(f),now=JSON.stringify(f.steps);if(now===p.now)r
 function drawUndo(){const p=pastOf(cur);$("undo").disabled=!p.undo.length;$("redo").disabled=!p.redo.length}
 const turnBack=(from,to)=>go(async()=>{const p=cur&&pastOf(cur);if(!p?.[from].length)return;p[to].push(p.now);p.now=p[from].pop();const old=cur.steps;cur.steps=JSON.parse(p.now);follow(old);drawSteps();drawUndo();await save()},"");
 // Kayıtlar sırayla gider: eski hal yenisinin üstüne yazılmasın.
-const save=(f=cur)=>{track(f);edits++;return saved=saved.catch(()=>{}).then(()=>api("put",{flow:f})).finally(()=>edits++)};
+// Yazma sürerken dosyadan okunan akışlar eskidir; edits ve writing, poll'un onları almasını önler.
+const wrote=p=>{edits++;writing++;return p.finally(()=>writing--)};
+const save=(f=cur)=>{track(f);return saved=wrote(saved.catch(()=>{}).then(()=>api("put",{flow:f})))};
 const el=(t,x,p={})=>Object.assign(document.createElement(t),x==null?{}:{textContent:x},p);
 const btn=(x,n,f)=>{const b=el("button",x,{ariaLabel:n,title:n,className:"q"});b.onclick=f;return b};
 const fold=s=>s.toLocaleLowerCase("tr").normalize("NFD").replace(/\p{M}/gu,"").replaceAll("ı","i"),finds=(q,...s)=>{const h=fold(s.join(" "));return fold(q).split(/\s+/).every(w=>h.includes(w))};
@@ -302,7 +304,7 @@ let known="";function adopt(n){const now=JSON.stringify(n);if(now===known)return
   // Açık adımlar ve seçili yer, yeni kopyada da aynı kalır.
   follow(old.steps);track(cur)}else dest=null}
  draw()}
-let seen="";async function poll(){try{const e=edits,n=await api("state");if(e===edits&&!drag&&!(document.activeElement?.closest("#ed")&&document.activeElement.matches("input:not([type=checkbox]),textarea,select")))adopt(n.flows);Object.assign(S,{runs:n.runs,results:n.results,history:n.history,running:n.running,next:n.next,stopped:n.stopped});drawNext();paint();const now=JSON.stringify([n.stopped,n.running,n.runs[0]?.at,n.runs.length]);if(now!==seen)drawRuns();seen=now}catch{}setTimeout(poll,1000)}
+let seen="";async function poll(){try{const e=edits,n=await api("state");if(e===edits&&!writing&&!drag&&!(document.activeElement?.closest("#ed")&&document.activeElement.matches("input:not([type=checkbox]),textarea,select")))adopt(n.flows);Object.assign(S,{runs:n.runs,results:n.results,history:n.history,running:n.running,next:n.next,stopped:n.stopped});drawNext();paint();const now=JSON.stringify([n.stopped,n.running,n.runs[0]?.at,n.runs.length]);if(now!==seen)drawRuns();seen=now}catch{}setTimeout(poll,1000)}
 async function shot(){view=await api("shot",{tab,profile:cur.profile});$("img").src="data:image/jpeg;base64,"+view.jpeg;$("dot").hidden=$("act").hidden=true;target=null}
 async function add(s){const box=!!s.steps;if(tab!=null&&$("apply").checked&&!box&&!["break","continue","approve"].includes(s.type)){await saved;await api("step",{tab,profile:cur.profile,parents:dest.parents,step:s})}
  dest.list.push(s);if(box)dest={list:s.steps,parents:[...dest.parents,s]};drawSteps();await save();if(tab!=null&&!box)await shot();else{$("act").hidden=$("dot").hidden=true}}
@@ -387,7 +389,7 @@ $("sadd").onclick=go(async()=>{const values={};$("sf").querySelectorAll("[data-k
  const f=r.flow;f.id=crypto.randomUUID();f.name=T(f.name);f.goal=T(f.goal);f.profile=sprofile();S.flows.push(f);leaveSets();cur=f;rooted();draw();top_();$("run").focus({preventScroll:true});await save();return T(f.everyMin||f.dailyAt||f.enabled||f.onReset?"Eklendi ve açık: zamanı gelince çalışır. “Şimdi dene” ile önce bir bak.":"Eklendi. “Şimdi dene” ile çalıştır.")});
 $("run").onclick=go(async()=>{idle();if(!cur.url)no("Önce adres gir.");await saved;const id=cur.id,n=S.runs[0]?.at;await api("run",{id});for(;;){await new Promise(r=>setTimeout(r,500));const r=S.runs.find(r=>r.flow===id);if(r&&r.at!==n&&r.at>(n||0)&&!S.running){if(r.ok)return T("Tamamlandı.");no("Durdu: {0}",why(r.code))}}});
 $("stop").onclick=go(async()=>{await api("stop");return T("Durduruluyor…")});
-$("del").onclick=go(async()=>{idle();if(!confirm(T("Akış silinsin mi? Kaydedilenleri ve geçmişi de silinir.")))return;S.flows=S.flows.filter(f=>f!==cur);const id=cur.id;cur=null;draw();edits++;await saved.catch(()=>{});await api("remove",{id}).finally(()=>edits++)});
+$("del").onclick=go(async()=>{idle();if(!confirm(T("Akış silinsin mi? Kaydedilenleri ve geçmişi de silinir.")))return;S.flows=S.flows.filter(f=>f!==cur);const id=cur.id;cur=null;draw();await wrote(saved.catch(()=>{}).then(()=>api("remove",{id})))});
 // Panel her açılışta başka bir kapıdan gelir; dil bu yüzden localStorage'da değil çerezde durur.
 document.querySelectorAll("[data-lang]").forEach(b=>b.onclick=()=>{document.cookie=`limit_akis_dil=${b.dataset.lang};max-age=31536000;path=/;SameSite=Strict`;tongue(b.dataset.lang)});
 /// Dili değiştirir ve her şeyi yeniden yazar; hatırlamaz.

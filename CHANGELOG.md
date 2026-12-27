@@ -13,6 +13,10 @@
 - Akış durunca **durduğu adım** listede nedeniyle işaretlenir; "Adımı göster" oraya götürür. Çalışırken o anki adım da işaretlidir.
 - Zamanlı akışta **sıradaki çalışma** görünür: "Sıradaki: yarın 09:00".
 
+### Düzeltildi
+
+- Arka arkaya yapılan iki değişiklikten ikincisi, bilgisayar yavaşken panelde eski haline dönebiliyordu.
+
 ## [0.11.0] - 2026-12-27
 
 *English: flows can upload files, and the ready-made sets are now fully in English when the panel is in English.*
