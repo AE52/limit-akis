@@ -567,6 +567,7 @@ fn steps_move_and_the_panel_speaks_english() {
     assert!(kept.contains("limit_akis_dil=en"));
     assert_eq!(p.js("[document.documentElement.lang,$('run').textContent,$('new').textContent]"), json!(["en", "Run now", "+ New flow"]));
     // Hazır setler de İngilizce: ad, arama, alan ve eksik alan uyarısı.
+    p.js("window.was=cur,1");
     p.press("$('setb')");
     p.until("document.querySelectorAll('.cards button').length>=40");
     p.js("$('cq').value='price drops',$('cq').oninput(),1");
@@ -577,7 +578,7 @@ fn steps_move_and_the_panel_speaks_english() {
     p.press("$('sadd')");
     assert!(p.js("$('se').textContent").as_str().unwrap().contains("“Address of the page” is empty"), "{}", p.js("$('se').textContent"));
     p.press("$('sback')");
-    p.js("$('list').querySelector('button').click(),1");
+    p.js("leaveSets(),cur=was,rooted(),draw(),1");
     assert!(at("$('whenS').textContent").starts_with("Weekdays at 09:00"));
     // Ekranda, kullanıcının kendi yazdıkları dışında Türkçe kalmaz.
     let turkish = at("(()=>{const w=document.createTreeWalker($('ed'),4),o=[];while(w.nextNode())if(/[çğışöüİ]/.test(w.currentNode.data))o.push(w.currentNode.data);return o.join('|')})()");
