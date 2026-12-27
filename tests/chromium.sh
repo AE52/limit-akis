@@ -29,6 +29,9 @@ for _ in $(seq 60); do ls "$home"/.limit-akis/kopru/*.json >/dev/null 2>&1 && br
 ls "$home"/.limit-akis/kopru/*.json >/dev/null || { echo "eklenti bağlanmadı"; tail -20 "$home/chrome.log"; exit 1; }
 echo "eklenti bağlandı"
 export LIMIT_AKIS_KOPRU="$winhome/.limit-akis/kopru" LIMIT_AKIS_SOCKET="$winhome/yok.sock"
+since() { grep -ho '"since":[0-9]*' "$home"/.limit-akis/kopru/*.json || echo yok; }
+first=$(since)
 cargo test --locked "$@" -- --ignored --nocapture ${ONLY_TEST:-}
+echo "bağlantı: $first → $(since) (aynıysa hiç kopmadı)"
 # En sonda: eklentiyi kapatıp açar ve yeniler.
 node tests/eklenti.mjs "$data" "$home/.limit-akis/kopru" "$home/.limit-akis/eklenti/limit-akis-eklentisi"

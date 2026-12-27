@@ -164,6 +164,10 @@ fn extension_host_answers_only_callers_with_the_key() {
     let mut l = String::new();
     s.read_line(&mut l).unwrap();
     assert_eq!(serde_json::from_str::<Value>(&l).unwrap(), json!({"result": {"tab": 7}}));
+    // Silinen kayıt geri gelir.
+    fs::remove_file(&file).unwrap();
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !file.exists() { assert!(std::time::Instant::now() < end, "kayıt geri yazılmadı"); std::thread::sleep(std::time::Duration::from_millis(100)) }
     // Chrome kapanınca süreç biter, kaydı kalmaz.
     drop(to);
     assert!(c.wait().unwrap().success());

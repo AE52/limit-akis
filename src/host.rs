@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::thread::sleep;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
@@ -35,6 +36,8 @@ const FILES: [(&str, &[u8]); 5] = [
 const MAX_OUT: usize = 1 << 20;
 const MAX_IN: usize = 64 << 20;
 const HELLO: Duration = Duration::from_secs(3);
+/// Eklenti kopunca 5 saniyede bir yeniden bağlanır.
+const AGAIN: Duration = Duration::from_secs(10);
 
 /// Chrome'a yüklenecek klasör. Üst klasörde tek başına durur: dosya yöneticisinde açılınca sürüklenecek şey bellidir.
 pub fn extension() -> PathBuf {
@@ -98,13 +101,24 @@ fn dial(r: &Value) -> Option<Link> {
     same(line.trim_end(), r["proof"].as_str()?).then_some(Link(s))
 }
 
-/// Profil boşsa en son bağlanan Chrome.
+/// Profil boşsa en son bağlanan Chrome. Bu süreç daha önce bağlandıysa kopukluk geçicidir (eklenti yeniden
+/// başlıyor, bilgisayar yoğun): bir süre yeniden dener. İstek daha gönderilmediği için iş iki kez yapılmaz.
 pub fn connect(profile: &str) -> Option<Link> {
-    records().into_iter().filter(|(_, r)| profile.is_empty() || r["id"] == profile).find_map(|(f, r)| {
-        let link = dial(&r);
-        if link.is_none() { let _ = fs::remove_file(f); }
-        link
-    })
+    static LINKED: Mutex<Vec<String>> = Mutex::new(vec![]);
+    let linked = || LINKED.lock().unwrap_or_else(|e| e.into_inner());
+    let known = linked().iter().any(|p| p == profile);
+    let end = Instant::now() + if known { AGAIN } else { Duration::ZERO };
+    loop {
+        // Ulaşılamayan kayıt silinmez: tek bir aksama bağlantıyı bitirmesin.
+        if let Some(link) = records().into_iter().filter(|(_, r)| profile.is_empty() || r["id"] == profile).find_map(|(_, r)| dial(&r)) {
+            if !known { linked().push(profile.into()) }
+            return Some(link);
+        }
+        if Instant::now() >= end {
+            return None;
+        }
+        sleep(Duration::from_millis(250));
+    }
 }
 
 pub fn profiles() -> Vec<Value> {
@@ -162,9 +176,25 @@ pub fn serve() -> Result<(), Box<dyn Error>> {
     os::private_dir(&dir())?;
     let file = dir().join(format!("{id}.json"));
     let tmp = dir().join(format!("{id}.{}.tmp", std::process::id()));
-    os::private_file().truncate(true).open(&tmp)?.write_all(record.as_bytes())?;
-    os::rename(&tmp, &file)?;
+    let post = {
+        let (file, record) = (file.clone(), record.clone());
+        move || -> io::Result<()> {
+            os::private_file().truncate(true).open(&tmp)?.write_all(record.as_bytes())?;
+            os::rename(&tmp, &file)
+        }
+    };
+    post()?;
     write(&json!({"type": "ready"}))?;
+
+    // Kaydı eski bir sürüm ya da temizlik programı silerse geri yazar.
+    let (seen, open) = (file.clone(), Arc::new(Mutex::new(true)));
+    let still = open.clone();
+    std::thread::spawn(move || loop {
+        sleep(Duration::from_secs(2));
+        let on = still.lock().unwrap_or_else(|e| e.into_inner());
+        if !*on { break }
+        if !seen.exists() { let _ = post(); }
+    });
 
     let waiting = Waiting::default();
     let answers = waiting.clone();
@@ -183,6 +213,7 @@ pub fn serve() -> Result<(), Box<dyn Error>> {
             let _ = to.send(if m["error"].is_string() { json!({"error": m["error"]}) } else { json!({"result": m["result"].take()}) });
         }
     }
+    *open.lock().unwrap_or_else(|e| e.into_inner()) = false;
     // Yerimize yeni bir süreç geçtiyse kayıt onundur.
     if fs::read_to_string(&file).is_ok_and(|now| now == record) {
         let _ = fs::remove_file(&file);

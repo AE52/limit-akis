@@ -16,6 +16,10 @@
 
 - Chrome'da Geliştirici modu açık kalmalı; kapalıyken Chrome, yenilenen eklentiyi devre dışı bırakır. Panel ve README artık bunu söylüyor.
 
+### Düzeltildi
+
+- Eklentiyle bağlantıdaki tek bir anlık aksama, Chrome yeniden açılana kadar "bağlı değil" hatasına yol açabiliyordu. Artık bağlantı kaydı korunur ve kopan bağlantı 10 saniye yeniden denenir.
+
 ### Değişti
 
 - Cevabı seçilmemiş bir "Emin misiniz?" kutusu çıkarsa İptal denir ve akış o adımda durur. Eskiden kutuya kendin basıyorsan adımda cevabı seç.
