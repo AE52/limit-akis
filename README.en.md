@@ -109,6 +109,8 @@ The sets live in [src/sets.json](src/sets.json); each `<<name>>` is replaced by 
 
 **Start on error** (Hata olursa başlat): when the flow stops with an error, it starts another flow in the same way; not if you stopped it or declined approval.
 
+**While editing steps:** every change can be undone with **Undo** (⌘Z, or Ctrl+Z on Windows and Linux). The power icon turns a step off without deleting it. If a run stops, the step where it stopped is marked in the list with the reason.
+
 The **Upload a file** step takes files only from `~/.limit-akis/yuklenecekler`; **Files to upload** in the panel opens that folder. `*.pdf` picks the newest PDF. Sites that create the upload field only when the button is pressed are not supported.
 
 **Also write to a CSV file** (CSV dosyasına da yaz): each run writes what it saved to a file in `~/.limit-akis/tablolar`; **Open the CSV folder** in the panel takes you there.

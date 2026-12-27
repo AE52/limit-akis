@@ -54,8 +54,17 @@ pub struct Cond {
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Step {
+    /// Kapalı adım, içindekilerle birlikte atlanır; ayarları durur.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub off: bool,
+    #[serde(flatten)]
+    pub act: Act,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
-pub enum Step {
+pub enum Act {
     Click {
         #[serde(flatten)]
         target: Target,

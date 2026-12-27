@@ -63,7 +63,7 @@ Tetikleyici istemediysem hiçbirini yazma; elle çalıştırırım.
 
 # Döngüler ve koşul
 
-Hepsi iç içe yazılabilir. `skipErrors: true` hata veren turu atlar, akışı durdurmaz.
+Hepsi iç içe yazılabilir. `skipErrors: true` hata veren turu atlar, akışı durdurmaz. Her adıma `"off": true` yazılabilir: adım (döngüyse içiyle birlikte) atlanır; bunu ancak ben istersem kullan.
 
 | Yapı | Örnek |
 | :- | :- |

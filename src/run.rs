@@ -113,6 +113,28 @@ pub fn clock_due(f: &Flow, last: u64, now: u64) -> bool {
     every || daily
 }
 
+/// Zamanlı akışın bir sonraki çalışması (ms); vakti geldiyse now. Kararı yine clock_due verir, burada yalnız aday anlar denenir.
+pub fn next(f: &Flow, resets: &Value, last: u64, now: u64) -> Option<u64> {
+    let mut at = vec![now, last + f.every_min * 60_000];
+    for day in 0..=7 {
+        let day = now + day * 86_400_000;
+        at.push(today_at(day, 0, 0));
+        at.extend(f.daily_time().map(|(h, m)| today_at(day, h, m)));
+        at.extend(f.window().map(|(from, _)| today_at(day, from / 60, from % 60)));
+    }
+    let clock = at.into_iter().filter(|t| *t >= now && clock_due(f, last, *t)).min();
+    let reset = resets.as_array().into_iter().flatten().filter_map(Value::as_u64).map(|t| t + 60_000).filter(|t| f.on_reset && *t > last).min();
+    clock.into_iter().chain(reset).min().map(|t| t.max(now))
+}
+
+/// Akış → sıradaki çalışması; 0: vakti geldi.
+pub fn upcoming() -> io::Result<Value> {
+    let (last, resets, now) = (store::read("clock.json", json!({}))?, store::read("limit.json", json!([]))?, store::now());
+    Ok(store::flows()?.iter().filter(|f| f.scheduled())
+        .filter_map(|f| Some((f.id.clone(), json!(next(f, &resets, last[&f.id].as_u64().unwrap_or(0), now).map(|t| if t > now { t } else { 0 })?))))
+        .collect::<Map<_, _>>().into())
+}
+
 pub fn execute(why: Why) -> Result<(), Box<dyn Error>> {
     // Kilitten önce bak: saat her dakika sorar, boş yere kilit tutmasın.
     let mut any = false;

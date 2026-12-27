@@ -67,6 +67,9 @@ pub fn outline(steps: &Value) -> String {
             "continue" => "sonraki tura geç".into(),
             k => k.into(),
         };
+        if s["off"] == true {
+            say.insert_str(0, "(KAPALI, atlanır) ");
+        }
         if s["skipErrors"] == true {
             say += " (hatalı tur atlanır)";
         }
@@ -89,9 +92,7 @@ fn go<'a>(steps: &'a Value, prefix: &str, depth: usize, f: &mut impl FnMut(&'a V
 }
 
 pub fn has(steps: &Value, kinds: &[&str]) -> bool {
-    let mut found = false;
-    walk(steps, "", &mut |s, _, _| found |= kinds.contains(&kind(s)));
-    found
+    list(steps).iter().any(|s| s["off"] != true && (kinds.contains(&kind(s)) || has(&s["steps"], kinds) || has(&s["otherwise"], kinds)))
 }
 
 fn risky(s: &Value) -> bool {
@@ -109,7 +110,7 @@ pub fn warnings(steps: &Value) -> Vec<Value> {
 
 fn check(steps: &Value, prefix: &str, retrying: bool, mut asked: bool, out: &mut Vec<Value>) {
     let all = list(steps);
-    for (i, s) in all.iter().enumerate() {
+    for (i, s) in all.iter().enumerate().filter(|(_, s)| s["off"] != true) {
         let path = format!("{prefix}{}", i + 1);
         let mut warn = |what: &str| out.push(json!({"path": path, "warning": what}));
         let (k, inner, before) = (kind(s), &s["steps"], i.checked_sub(1).map(|p| kind(&all[p])));

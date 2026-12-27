@@ -109,6 +109,8 @@ Setler [src/sets.json](src/sets.json) içindedir; `<<ad>>` yerine doldurulan ala
 
 **Hata olursa başlat**: akış hatayla durunca aynı şekilde başka bir akışı başlatır; sen durdurduysan ya da onay vermediysen başlatmaz.
 
+**Adımları düzenlerken:** her değişiklik **Geri al** ile (⌘Z, Windows ve Linux'ta Ctrl+Z) geri alınır. Güç simgesi adımı silmeden kapatır. Akış durursa durduğu adım listede nedeniyle işaretlenir.
+
 **Dosya yükle** adımı dosyayı yalnız `~/.limit-akis/yuklenecekler` klasöründen alır; paneldeki **Yüklenecek dosyalar** o klasörü açar. `*.pdf` en yeni PDF'i seçer. Yükleme alanını düğmeye basınca oluşturan siteler desteklenmez.
 
 **CSV dosyasına da yaz**: kaydedilenler her çalışmada `~/.limit-akis/tablolar` içindeki dosyaya yazılır; paneldeki **CSV klasörünü aç** ile bulunur.

@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::bridge::{Browser, code_of};
 use crate::calc::{calc, show};
-use crate::flow::{Cond, CondKind, Flow, Step, Target};
+use crate::flow::{Act, Cond, CondKind, Flow, Step, Target};
 use crate::{store, when};
 
 const PAGE: &str = include_str!("page.js");
@@ -288,6 +288,9 @@ impl<'a> Engine<'a> {
 
     pub fn steps(&mut self, steps: &[Step], prefix: &str) -> Done {
         for (i, s) in steps.iter().enumerate() {
+            if s.off {
+                continue;
+            }
             let path = format!("{prefix}{}", i + 1);
             self.outcome.actions += 1;
             self.host.progress(&path, self.outcome.actions);
@@ -404,8 +407,8 @@ impl<'a> Engine<'a> {
     }
 
     fn step(&mut self, s: &Step, path: &str) -> Done {
-        match s {
-            Step::Click { target, here, dialog } => {
+        match &s.act {
+            Act::Click { target, here, dialog } => {
                 let at = self.locate(target, false)?;
                 let real = at["js"] == false;
                 self.js("arm", json!([here, dialog]))?;
@@ -418,7 +421,7 @@ impl<'a> Engine<'a> {
                 }
                 self.settled()
             }
-            Step::Type { target, value, clear, submit } => {
+            Act::Type { target, value, clear, submit } => {
                 let text = self.fill(value, false)?;
                 let at = self.locate(target, true)?;
                 // Takvim ve saat alanları tuşla yazılınca tarayıcının diline göre davranır.
@@ -445,7 +448,7 @@ impl<'a> Engine<'a> {
                 }
                 Ok(())
             }
-            Step::Save { target, name, attr, temp, after, before } => {
+            Act::Save { target, name, attr, temp, after, before } => {
                 if target.selector.is_none() && target.text.is_none() {
                     return Err(End::Fail("element_not_found"));
                 }
@@ -460,7 +463,7 @@ impl<'a> Engine<'a> {
                 self.keep(name, text, !temp);
                 Ok(())
             }
-            Step::Select { target, value } => {
+            Act::Select { target, value } => {
                 let value = self.fill(value, false)?;
                 self.locate(target, true)?;
                 self.js("arm", json!([]))?;
@@ -471,7 +474,7 @@ impl<'a> Engine<'a> {
                 self.rest(Duration::from_millis(500))?;
                 self.settled()
             }
-            Step::Upload { target, value } => {
+            Act::Upload { target, value } => {
                 let (name, body) = self.host.file(&self.fill(value, false)?).map_err(End::Fail)?;
                 let aimed = target.selector.is_some() || target.text.is_some();
                 if aimed { self.locate(target, false)?; }
@@ -491,7 +494,7 @@ impl<'a> Engine<'a> {
                 self.rest(Duration::from_millis(500))?;
                 self.settled()
             }
-            Step::Calc { name, formula, keep } => {
+            Act::Calc { name, formula, keep } => {
                 // Toplanan değer ilk turda henüz yoktur: 0 sayılır.
                 let n = calc(formula, |v| match self.value(v) {
                     Some(t) => number(&t).ok_or("not_a_number"),
@@ -505,9 +508,9 @@ impl<'a> Engine<'a> {
                 self.keep(name, show(n), *keep);
                 Ok(())
             }
-            Step::Key { key } => self.call("key", json!({"key": key})).map(drop),
-            Step::Goto { url } => self.call("navigate", json!({"url": self.fill(url, true)?})).map(drop),
-            Step::WaitText { text } => {
+            Act::Key { key } => self.call("key", json!({"key": key})).map(drop),
+            Act::Goto { url } => self.call("navigate", json!({"url": self.fill(url, true)?})).map(drop),
+            Act::WaitText { text } => {
                 let args = json!([[], "text", self.fill(text, false)?]);
                 let found = self.poll(self.patience.max(Duration::from_secs(45)), || Ok(self.js("cond", args.clone())? == true))?;
                 if !found {
@@ -516,8 +519,8 @@ impl<'a> Engine<'a> {
                 }
                 Ok(())
             }
-            Step::Sleep { seconds } => self.rest(secs(*seconds)),
-            Step::Scroll { to } => {
+            Act::Sleep { seconds } => self.rest(secs(*seconds)),
+            Act::Scroll { to } => {
                 let params = if to == "bottom" || to == "top" { json!({"to": to}) } else { json!({}) };
                 if to == "bottom" && self.js("nudge", json!([]))? == true {
                     self.rest(Duration::from_millis(150))?;
@@ -525,15 +528,15 @@ impl<'a> Engine<'a> {
                 self.call("scroll", params)?;
                 self.rest(Duration::from_millis(500))
             }
-            Step::Back => self.leave("back"),
-            Step::Reload => self.leave("reload"),
-            Step::Approve { text } => if self.host.approve(&self.fill(text, false)?) { Ok(()) } else { Err(End::Fail("declined")) },
-            Step::Notify { text } => {
+            Act::Back => self.leave("back"),
+            Act::Reload => self.leave("reload"),
+            Act::Approve { text } => if self.host.approve(&self.fill(text, false)?) { Ok(()) } else { Err(End::Fail("declined")) },
+            Act::Notify { text } => {
                 self.host.notify(&self.fill(text, false)?);
                 Ok(())
             }
 
-            Step::Repeat { times, skip_errors, steps } => {
+            Act::Repeat { times, skip_errors, steps } => {
                 for n in 1..=*times as usize {
                     if !self.turn(steps, path, n, *skip_errors)? {
                         break;
@@ -541,7 +544,7 @@ impl<'a> Engine<'a> {
                 }
                 Ok(())
             }
-            Step::ForEach { selector, item, max, skip_errors, steps } => {
+            Act::ForEach { selector, item, max, skip_errors, steps } => {
                 self.chain_for(*item)?;
                 let outer = if *item { None } else { Some(std::mem::take(&mut self.chain)) };
                 let r = self.for_each(selector, *max as usize, *skip_errors, steps, path);
@@ -550,7 +553,7 @@ impl<'a> Engine<'a> {
                 }
                 r
             }
-            Step::ForList { items, skip_errors, steps } => {
+            Act::ForList { items, skip_errors, steps } => {
                 let outer = self.vars.clone();
                 let mut r = Ok(true);
                 for (i, line) in items.lines().filter(|l| !l.trim().is_empty()).enumerate() {
@@ -563,7 +566,7 @@ impl<'a> Engine<'a> {
                 self.restore_item(outer);
                 r.map(drop)
             }
-            Step::ForSaved { name, flow, skip_errors, steps } => {
+            Act::ForSaved { name, flow, skip_errors, steps } => {
                 let outer = self.vars.clone();
                 let mut r = Ok(true);
                 for (i, row) in self.saved_rows(name, flow)?.into_iter().enumerate() {
@@ -577,7 +580,7 @@ impl<'a> Engine<'a> {
                 self.restore_item(outer);
                 r.map(drop)
             }
-            Step::While { cond, max, skip_errors, steps } => {
+            Act::While { cond, max, skip_errors, steps } => {
                 for n in 1.. {
                     if !self.holds(cond)? {
                         break;
@@ -592,7 +595,7 @@ impl<'a> Engine<'a> {
                 }
                 Ok(())
             }
-            Step::Retry { times, delay, steps } => {
+            Act::Retry { times, delay, steps } => {
                 let times = (*times).max(1) as usize;
                 for n in 1..=times {
                     match self.steps(steps, &format!("{path}[{n}].")) {
@@ -605,7 +608,7 @@ impl<'a> Engine<'a> {
                 }
                 Ok(())
             }
-            Step::If { cond, steps, otherwise } => {
+            Act::If { cond, steps, otherwise } => {
                 if cond.kind == CondKind::New {
                     let item = (cond.value.clone(), self.vars.get(&cond.value).cloned().unwrap_or_default());
                     if self.holds(cond)? {
@@ -621,8 +624,8 @@ impl<'a> Engine<'a> {
                 }
                 if self.holds(cond)? { self.steps(steps, &format!("{path}.")) } else { self.steps(otherwise, &format!("{path}.değilse.")) }
             }
-            Step::Break => Err(End::Break),
-            Step::Continue => Err(End::Continue),
+            Act::Break => Err(End::Break),
+            Act::Continue => Err(End::Continue),
         }
     }
 }
@@ -630,11 +633,11 @@ impl<'a> Engine<'a> {
 /// Adımların kaydettiği sütunlar.
 fn saves(steps: &[Step]) -> Vec<&str> {
     let mut all = vec![];
-    for s in steps {
-        match s {
-            Step::Save { name, temp: false, .. } | Step::Calc { name, keep: true, .. } => all.push(name.as_str()),
-            Step::Repeat { steps, .. } | Step::ForEach { steps, .. } | Step::ForList { steps, .. } | Step::ForSaved { steps, .. } | Step::While { steps, .. } | Step::Retry { steps, .. } => all.extend(saves(steps)),
-            Step::If { steps, otherwise, .. } => {
+    for s in steps.iter().filter(|s| !s.off) {
+        match &s.act {
+            Act::Save { name, temp: false, .. } | Act::Calc { name, keep: true, .. } => all.push(name.as_str()),
+            Act::Repeat { steps, .. } | Act::ForEach { steps, .. } | Act::ForList { steps, .. } | Act::ForSaved { steps, .. } | Act::While { steps, .. } | Act::Retry { steps, .. } => all.extend(saves(steps)),
+            Act::If { steps, otherwise, .. } => {
                 all.extend(saves(steps));
                 all.extend(saves(otherwise));
             }
@@ -729,7 +732,17 @@ fn percent(s: &str) -> String {
 }
 
 pub fn unfilled(flow: &Flow) -> bool {
-    let text = serde_json::to_string(&flow.steps).unwrap_or_default();
+    // Kapalı adımın boş yeri akışı durdurmaz.
+    fn open(steps: &[Value]) -> Vec<Value> {
+        steps.iter().filter(|s| s["off"] != true).cloned().map(|mut s| {
+            for k in ["steps", "otherwise"] {
+                if let Some(l) = s[k].as_array() { s[k] = open(l).into(); }
+            }
+            s
+        }).collect()
+    }
+    let steps = serde_json::to_value(&flow.steps).unwrap_or_default();
+    let text = Value::from(open(steps.as_array().map_or(&[], Vec::as_slice))).to_string();
     text.contains("DOLDUR:") || text.contains("[[gizli:")
 }
 

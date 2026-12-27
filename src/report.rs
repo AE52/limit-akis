@@ -61,6 +61,16 @@ pub fn runs_of(id: &str) -> io::Result<Vec<Value>> {
     Ok(store::read("runs.json", json!([]))?.as_array().into_iter().flatten().filter(|r| r["flow"] == id).cloned().collect())
 }
 
+/// Akış → son çalışmasının durduğu adım. Adımlar o çalışmadan sonra değiştiyse yer artık doğru olmayabilir, verilmez.
+pub fn stopped() -> io::Result<Value> {
+    let runs = store::read("runs.json", json!([]))?;
+    Ok(store::flows()?.iter().filter_map(|f| {
+        let r = runs.as_array()?.iter().find(|r| r["flow"] == f.id)?;
+        let failed = r["ok"] == false && !matches!(r["code"].as_str(), Some("cancelled" | "declined")) && r["steps"] == edit::hash(&f.steps);
+        failed.then(|| (f.id.clone(), r["step"].clone()))
+    }).collect::<serde_json::Map<_, _>>().into())
+}
+
 pub fn of(f: &Flow, nth: usize) -> io::Result<Value> {
     let Some(r) = runs_of(&f.id)?.into_iter().nth(nth) else { return Ok(json!({"flow": f.name, "status": "Bu akış hiç çalışmadı."})) };
     let steps = edit::masked(f)["steps"].take();

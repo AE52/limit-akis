@@ -8,7 +8,7 @@ use limit_akis::calc::{calc, show};
 use limit_akis::engine::{End, Engine, Host, Outcome, Past, number};
 use limit_akis::flow::{Flow, Step};
 use limit_akis::import::{PROMPT, parse};
-use limit_akis::run::{append, clock_due, csv, is_usage_limit, reset_due, today_at};
+use limit_akis::run::{append, clock_due, csv, is_usage_limit, next, reset_due, today_at};
 use limit_akis::{engine::run_flow, install::with_hook};
 use limit_akis::{edit, lint, mcp, sets, when};
 use serde_json::{Value, json};
@@ -635,4 +635,43 @@ fn every_set_text_has_english() {
         }
     }
     assert!(missing.is_empty(), "{missing:#?}");
+}
+
+#[test]
+fn a_step_that_is_off_is_skipped_with_its_inside() {
+    let f = Fake { items: 2, ..Fake::default() };
+    let (r, ..) = go(&f, json!([{"type": "type", "text": "Ad", "value": "a"}, {"type": "click", "selector": "bad", "off": true},
+        {"type": "repeat", "times": 2, "off": true, "steps": [{"type": "type", "text": "Ad", "value": "b"}]}, {"type": "type", "text": "Ad", "value": "c"}]));
+    assert_eq!((r, f.typed.borrow().clone()), (Ok(()), vec!["a".to_string(), "c".into()]));
+    let flow = |steps: Value| parse(&json!({"name": "a", "url": "https://a", "steps": steps}).to_string());
+    // Alan kaybolmaz; açık adımda hiç yazılmaz.
+    let two = flow(json!([{"type": "back", "off": true}, {"type": "back"}])).unwrap();
+    assert_eq!(serde_json::to_value(&two.steps).unwrap(), json!([{"off": true, "type": "back"}, {"type": "back"}]));
+    // Boş yeri kalan kapalı adım akışı durdurmaz; kaydı da sonraki adıma sayılmaz.
+    let gap = |off: bool| limit_akis::engine::unfilled(&flow(json!([{"type": "repeat", "times": 1, "steps": [{"type": "back"}, {"type": "type", "text": "Ad", "value": "DOLDUR: ad", "off": off}]}])).unwrap());
+    assert_eq!((gap(true), gap(false)), (false, true));
+    let uses = |off: bool| flow(json!([{"type": "save", "text": "Fiyat", "name": "k", "off": off}, {"type": "notify", "text": "{{k}}"}])).is_ok();
+    assert_eq!((uses(true), uses(false)), (false, true));
+}
+
+#[test]
+fn the_next_run_is_what_the_clock_will_do() {
+    let noon = today_at(1_798_274_495_745, 12, 0); // 26.12.2026, cumartesi
+    let (min, day) = (60_000, 86_400_000);
+    let at = |f: Value, last: u64| {
+        let mut all = json!({"id": "a", "name": "a", "url": "u", "steps": []});
+        all.as_object_mut().unwrap().extend(f.as_object().unwrap().clone());
+        next(&serde_json::from_value(all).unwrap(), &json!([noon + 5 * min]), last, noon)
+    };
+    let nine = today_at(noon + day, 9, 0);
+    assert_eq!(at(json!({"dailyAt": "09:00"}), noon - min), Some(nine));
+    assert_eq!(at(json!({"dailyAt": "15:30"}), noon - min), Some(today_at(noon, 15, 30)));
+    assert_eq!(at(json!({"dailyAt": "09:00", "days": [1]}), noon - min), Some(nine + day));
+    assert_eq!(at(json!({"dailyAt": "09:00", "days": [6]}), noon - min), Some(nine + 6 * day), "bugünkü geçti, haftaya");
+    assert_eq!(at(json!({"dailyAt": "09:00"}), noon - day), Some(noon), "kaçan çalışma hemen");
+    assert_eq!(at(json!({"everyMin": 30}), noon - 10 * min), Some(noon + 20 * min));
+    assert_eq!(at(json!({"everyMin": 30, "hours": "09:00-12:10"}), noon - 10 * min), Some(nine));
+    assert_eq!(at(json!({"everyMin": 30, "days": [1]}), noon - 10 * min), Some(today_at(noon + 2 * day, 0, 0)));
+    assert_eq!(at(json!({"onReset": true}), noon - min), Some(noon + 6 * min));
+    assert_eq!(at(json!({}), 0), None);
 }

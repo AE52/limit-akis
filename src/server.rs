@@ -7,7 +7,7 @@ use tiny_http::{Header, Method, Request, Response, Server};
 
 use crate::bridge::{Bridge, Browser, code_of};
 use crate::engine::{End, Engine, Host};
-use crate::flow::{Flow, Step};
+use crate::flow::{Act, Flow, Step};
 use crate::{edit, import, install, os, report, run, sets, store};
 
 const PANEL: &str = include_str!("panel.html");
@@ -90,6 +90,8 @@ fn api(name: &str, mut b: Value) -> Result<Value, &'static str> {
             "runs": store::read("runs.json", json!([])).map_err(disk)?,
             "results": store::read("results.json", json!({})).map_err(disk)?,
             "history": store::read("history.json", json!({})).map_err(disk)?,
+            "next": run::upcoming().map_err(disk)?,
+            "stopped": report::stopped().map_err(disk)?,
             "running": if store::running() { store::read("status.json", json!({})).map_err(disk)? } else { Value::Null },
         }),
         "profiles" => {
@@ -174,14 +176,14 @@ fn api(name: &str, mut b: Value) -> Result<Value, &'static str> {
             let mut e = Engine::new(&bridge, &Recording, tab);
             e.vars.insert("sira".into(), "1".into());
             for p in &parents {
-                match p {
-                    Step::ForEach { selector, item, .. } => {
+                match &p.act {
+                    Act::ForEach { selector, item, .. } => {
                         if !item {
                             e.chain.clear();
                         }
                         e.chain.push((selector.clone(), 0));
                     }
-                    Step::ForList { items, .. } => e.list_vars(items.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default()),
+                    Act::ForList { items, .. } => e.list_vars(items.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or_default()),
                     _ => {}
                 }
             }

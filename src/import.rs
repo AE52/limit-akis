@@ -76,7 +76,10 @@ impl Check {
 
     fn steps(&mut self, steps: &[Value], at: &str, inside: Inside) {
         for (i, s) in steps.iter().enumerate() {
+            // Kapalı adım da doğru yazılmış olmalı ama kaydettiği ad sonrakilere sayılmaz.
+            let saved = (s["off"] == true).then(|| self.saved.clone());
             self.step(s, &format!("{at}[{i}]"), inside);
+            self.saved = saved.unwrap_or_else(|| std::mem::take(&mut self.saved));
         }
     }
 

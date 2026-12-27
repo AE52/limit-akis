@@ -2,6 +2,17 @@
 
 Önemli değişiklikler bu dosyada tutulur. Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenindedir. Kayıtlı ilk sürüm 0.2.0'dır.
 
+## [0.12.0] - 2026-12-27
+
+*English: undo and redo for steps, turn a step off without deleting it, see the step where a run stopped, and see when a scheduled flow runs next.*
+
+### Eklendi
+
+- **Geri al / Yinele:** silinen, taşınan ya da değiştirilen adımlar geri alınır (⌘Z, Windows ve Linux'ta Ctrl+Z). Yapay zekânın akışta yaptığı değişiklik de geri alınabilir.
+- **Adımı kapat:** adım silinmeden atlanır; döngü kapatılınca içindekiler de atlanır.
+- Akış durunca **durduğu adım** listede nedeniyle işaretlenir; "Adımı göster" oraya götürür. Çalışırken o anki adım da işaretlidir.
+- Zamanlı akışta **sıradaki çalışma** görünür: "Sıradaki: yarın 09:00".
+
 ## [0.11.0] - 2026-12-27
 
 *English: flows can upload files, and the ready-made sets are now fully in English when the panel is in English.*
