@@ -21,6 +21,7 @@ struct Fake {
     fail_clicks: Cell<usize>,
     lost: Cell<bool>,
     js_clicks: Cell<usize>,
+    asks: Cell<bool>,
     typed: RefCell<Vec<String>>,
     urls: RefCell<Vec<String>>,
     marks: RefCell<Vec<String>>,
@@ -42,6 +43,8 @@ impl Browser for Fake {
                         some(json!(args[1] != "bad"))
                     }
                     "arm" | "stamp" | "fresh" => some(json!(true)),
+                    "asked" => some(json!(self.asks.get())),
+                    "disarm" => some(json!(true)),
                     "dated" | "nudge" => some(json!(false)),
                     "attr" => some(json!(format!("https://x/{}", self.marks.borrow().len()))),
                     "choose" => some(json!(args[0] == "Ankara")),
@@ -584,4 +587,13 @@ fn text_parts_old_values_and_text_conditions() {
 fn csv_is_safe_to_open() {
     let t = csv(&json!({"zaman": [today_at(1_798_274_495_745, 9, 5)], "a;b": ["=1+1", "x\"y"]}));
     assert_eq!(t, "\u{feff}\"zaman\";\"a;b\"\r\n\"26.12.2026 09:05\";\"'=1+1\"\r\n\"\";\"x\"\"y\"");
+}
+
+#[test]
+fn an_unanswered_dialog_stops_the_step() {
+    let f = Fake { asks: Cell::new(true), ..Fake::default() };
+    let click = json!([{"type": "click", "text": "Sil"}]);
+    assert_eq!(go(&f, click).0, Err(End::Fail("dialog")));
+    let with = |d: &str| parse(&json!({"name": "a", "url": "https://a", "steps": [{"type": "click", "text": "Sil", "dialog": d}]}).to_string());
+    assert!(with("ok").is_ok() && with("evet").unwrap_err()[0].contains("dialog"));
 }

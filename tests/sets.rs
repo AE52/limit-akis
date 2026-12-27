@@ -86,6 +86,7 @@ fn site() -> (String, Log) {
                 "/sec" => format!("<label>Yıl <select id=yil onchange=\"location='/sec?y='+this.value\"><option value=''>Seç</option><option value=1>2025 yılı</option><option value=2>2026 yılı</option></select></label><table><tbody>{}</tbody></table>", if get("y") == "2" { row(1) + &row(2) } else { String::new() }),
                 "/suz" => format!("{send}<input id=i type=date><input id=s><button onclick=\"log((new Date(s.value.split('.').reverse().join('-'))-new Date(i.value))/864e5+' gün');document.querySelector('tbody').innerHTML='{}'\">Listele</button><table><tbody></tbody></table>", row(1).replace('<', "&lt;").replace('>', "&gt;")),
                 "/sekme" => "<a href=/urun/1 target=_blank>Bağlantı</a><button onclick=\"setTimeout(()=>window.open('/urun/2'),300)\">Betik</button><form action=/urun/3 target=_blank><button>Form</button></form><img src=/r.png width=20 height=20>".into(),
+                "/kutu" => "<button onclick=\"s.textContent=confirm('Emin misiniz?')?'Silindi':'Vazgeçildi'\">Sil</button><button onclick=\"s.textContent=prompt('Ad?','Ali')\">Ad</button><button onclick=\"alert('Tamam');s.textContent='Uyarıldı'\">Uyar</button><p id=s>-</p>".into(),
                 "/menu" => "<a href=/raporlar>Raporlar</a>".into(),
                 "/raporlar" => "<a href=/aylik>Aylık</a>".into(),
                 "/aylik" | "/is" => format!("{send}<button onclick=\"log('basıldı');setTimeout(()=>s.textContent='Tamamlandı',500)\">İndir</button><p id=s></p>"),
@@ -276,4 +277,18 @@ fn a_missed_scroll_does_not_stall_the_list() {
         {"type": "forEach", "selector": "tr", "steps": [{"type": "save", "selector": "td", "item": true, "name": "a"}]}]})).unwrap();
     let o = run_flow(&Bridge { profile: String::new() }, &User::default(), &f, Value::Null, false);
     assert_eq!((o.ok, &o.out["a"]), (true, &json!(["Ürün 1", "Ürün 2", "Ürün 3", "Ürün 4"])), "{} {}", o.step, o.code);
+}
+
+/// "Emin misiniz?" kutusu sayfayı dondurmaz; cevabı adımdan gelir, yoksa iş yapılmadan durulur.
+#[test]
+#[ignore = "tests/chromium.sh ile ya da bağlı bir Chrome ile"]
+fn dialogs_are_answered_by_the_step() {
+    let (base, _) = site();
+    let run = |steps: Value| run_flow(&Bridge { profile: String::new() }, &User::default(), &serde_json::from_value(json!({"id": "k", "name": "k", "url": format!("{base}/kutu"), "steps": steps})).unwrap(), Value::Null, false);
+    let save = json!({"type": "save", "selector": "#s", "name": "a"});
+    let press = |t: &str, d: &str| json!({"type": "click", "text": t, "dialog": d});
+    let o = run(json!([press("Sil", "ok"), save, press("Sil", "cancel"), save, press("Ad", "ok"), save, press("Uyar", ""), save]));
+    assert_eq!((o.ok, &o.out["a"]), (true, &json!(["Silindi", "Vazgeçildi", "Ali", "Uyarıldı"])), "{} {}", o.step, o.code);
+    let o = run(json!([press("Sil", "")]));
+    assert_eq!((o.ok, o.code), (false, "dialog"));
 }

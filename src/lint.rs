@@ -41,7 +41,7 @@ pub fn outline(steps: &Value) -> String {
     walk(steps, "", &mut |s, path, depth| {
         let t = |k: &str| s[k].as_str().unwrap_or_default().to_string();
         let mut say = match kind(s) {
-            "click" => format!("tıkla: {}{}", target(s), if s["here"] == true { " (yeni sekme yerine bu sekmede)" } else { "" }),
+            "click" => format!("tıkla: {}{}{}", target(s), if s["here"] == true { " (yeni sekme yerine bu sekmede)" } else { "" }, match s["dialog"].as_str() { Some("ok") => ", çıkan kutuda Tamam", Some("cancel") => ", çıkan kutuda İptal", _ => "" }),
             "select" => format!("menüden seç: {} ← {}", target(s), t("value")),
             "calc" => format!("hesapla: \"{}\" = {}{}", t("name"), t("formula"), if s["keep"] == true { ", sütuna ekle" } else { "" }),
             "type" => format!("yaz: {} ← {}{}", target(s), t("value"), if s["submit"] == true { ", Enter" } else { "" }),

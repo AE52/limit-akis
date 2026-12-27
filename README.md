@@ -42,7 +42,7 @@ cargo run --release -- kur
 
 `kur` komutundan sonra bir kez:
 
-1. Chrome'da `chrome://extensions` sayfasını aç ve sağ üstten **Geliştirici modu**'nu aç.
+1. Chrome'da `chrome://extensions` sayfasını aç ve sağ üstten **Geliştirici modu**'nu aç. Açık bırak: kapalıyken Chrome, yenilenen eklentiyi devre dışı bırakır.
 2. Panelde **Chrome eklentisi** → **Eklenti klasörünü göster**'e bas. Açılan `limit-akis-eklentisi` klasörünü o sayfanın üzerine sürükle.
 
 Panel bağlantıyı kendiliğinden fark eder. Birden çok Chrome profilin varsa eklentiyi her birine yükle; her akışta hangisinin kullanılacağını seçersin. Yeni sürümde `kur` eklentiyi de yeniler, yeniden yüklemen gerekmez. Eklentiyi simgesinden kapatabilirsin.

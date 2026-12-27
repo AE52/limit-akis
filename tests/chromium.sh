@@ -19,7 +19,9 @@ fake() { env -u CLAUDE_CONFIG_DIR -u LIMIT_AKIS_DIR -u XDG_CONFIG_HOME HOME="$ho
 fake env PATH=/yok "$bin" kur
 ext="$home/.limit-akis/eklenti/limit-akis-eklentisi"
 command -v cygpath >/dev/null && ext=$(cygpath -w "$ext")
-fake "$CHROME" --user-data-dir="$data" --load-extension="$ext" --no-first-run --no-default-browser-check --disable-search-engine-choice-screen --use-mock-keychain --password-store=basic ${CHROME_ARGS:-} about:blank >"$home/chrome.log" 2>&1 &
+# exec: $! tarayıcının kendisi olsun ki sonda kapansın.
+start() { exec env -u CLAUDE_CONFIG_DIR -u LIMIT_AKIS_DIR -u XDG_CONFIG_HOME HOME="$home" USERPROFILE="$winhome" APPDATA="$winhome" "$@"; }
+start "$CHROME" --user-data-dir="$data" --remote-debugging-port=0 --load-extension="$ext" --no-first-run --no-default-browser-check --disable-search-engine-choice-screen --use-mock-keychain --password-store=basic ${CHROME_ARGS:-} about:blank >"$home/chrome.log" 2>&1 &
 pid=$!
 finish() { kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fake env PATH=/yok "$bin" kaldir >/dev/null || true; rm -rf "$home" 2>/dev/null || true; }
 trap finish EXIT
@@ -28,3 +30,5 @@ ls "$home"/.limit-akis/kopru/*.json >/dev/null || { echo "eklenti bağlanmadı";
 echo "eklenti bağlandı"
 export LIMIT_AKIS_KOPRU="$winhome/.limit-akis/kopru" LIMIT_AKIS_SOCKET="$winhome/yok.sock"
 cargo test --locked "$@" -- --ignored --nocapture ${ONLY_TEST:-}
+# En sonda: eklentiyi kapatıp açar ve yeniler.
+node tests/eklenti.mjs "$data" "$home/.limit-akis/kopru" "$home/.limit-akis/eklenti/limit-akis-eklentisi"

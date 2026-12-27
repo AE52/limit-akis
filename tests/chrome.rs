@@ -600,6 +600,10 @@ fn panel_guides_until_the_extension_connects() {
         std::fs::copy(f.path(), links.join(f.file_name())).unwrap();
     }
     p.until("$('profile').options.length>0&&$('ls').textContent.startsWith('Bağlandı')");
+    // Rustca profilindeki akış, yalnız aynı hesabın tek profiline geçirilir.
+    let people = json!([{"id": "la-1", "email": "a@x"}, {"id": "la-2", "email": ""}, {"id": "rk-1", "email": "a@x"}, {"id": "rk-2", "email": ""}, {"id": "rk-3", "email": "b@x"}]);
+    let flows = json!([{"profile": "rk-1"}, {"profile": "rk-2"}, {"profile": "rk-3"}, {"profile": "la-1"}, {"profile": ""}, {"profile": "rk-1"}]);
+    assert_eq!(p.js(&format!("moves({people},{flows}).map(m=>m[1])")), json!(["la-1", "la-1"]));
     p.press("$('lx')");
     assert_eq!(p.js("$('link').hidden"), true);
     // Eklenti başka sekmeye dokunmaz.

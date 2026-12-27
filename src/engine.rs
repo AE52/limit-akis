@@ -139,6 +139,15 @@ impl<'a> Engine<'a> {
         self.loaded()
     }
 
+    /// Cevabı verilmemiş bir "Emin misiniz?" kutusu "hayır" sayılır ve adım hatayla durur: iş yapılmış sanılmasın.
+    fn settled(&self) -> Done {
+        // Sayfa o anda değişiyorsa sorulamaz.
+        if self.js("asked", json!([])).is_ok_and(|a| a == true) {
+            return Err(End::Fail("dialog"));
+        }
+        self.arrived()
+    }
+
     fn leave(&self, method: &str) -> Done {
         self.js("stamp", json!([]))?;
         self.call(method, json!({}))?;
@@ -392,10 +401,10 @@ impl<'a> Engine<'a> {
 
     fn step(&mut self, s: &Step, path: &str) -> Done {
         match s {
-            Step::Click { target, here } => {
+            Step::Click { target, here, dialog } => {
                 let at = self.locate(target, false)?;
                 let real = at["js"] == false;
-                self.js("arm", json!([here]))?;
+                self.js("arm", json!([here, dialog]))?;
                 self.call("click", at)?;
                 self.rest(Duration::from_millis(500))?;
                 // Sayfa o anda değişiyorsa sorulamaz: tıklama ulaşmış demektir.
@@ -403,7 +412,7 @@ impl<'a> Engine<'a> {
                     self.call("click", json!({"selector": MARKED, "js": true}))?;
                     self.rest(Duration::from_millis(500))?;
                 }
-                self.arrived()
+                self.settled()
             }
             Step::Type { target, value, clear, submit } => {
                 let text = self.fill(value, false)?;
@@ -428,7 +437,7 @@ impl<'a> Engine<'a> {
                 }
                 if *submit {
                     self.rest(Duration::from_millis(500))?;
-                    self.arrived()?;
+                    self.settled()?;
                 }
                 Ok(())
             }
@@ -456,7 +465,7 @@ impl<'a> Engine<'a> {
                     return Err(End::Fail("option_not_found"));
                 }
                 self.rest(Duration::from_millis(500))?;
-                self.arrived()
+                self.settled()
             }
             Step::Calc { name, formula, keep } => {
                 // Toplanan değer ilk turda henüz yoktur: 0 sayılır.
@@ -684,7 +693,9 @@ pub fn run_flow(browser: &dyn Browser, host: &dyn Host, flow: &Flow, past: impl 
         Err(End::Fail(c)) => e.outcome.code = c,
         _ => e.outcome.ok = true,
     }
-    // Kendi sekmemiz.
-    let _ = browser.call(if flow.keep_tab || (leave_open && !e.outcome.ok) { "release" } else { "close" }, json!({"tab": tab}));
+    // Kendi sekmemiz. Açık kalırsa sayfanın soruları yine kullanıcıya sorulur.
+    let open = flow.keep_tab || (leave_open && !e.outcome.ok);
+    if open { let _ = e.js("disarm", json!([])); }
+    let _ = browser.call(if open { "release" } else { "close" }, json!({"tab": tab}));
     e.outcome
 }

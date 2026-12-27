@@ -62,6 +62,9 @@ pub enum Step {
         /// Yeni sekmede açılacak sayfa bu sekmede açılır.
         #[serde(default, skip_serializing_if = "is_false")]
         here: bool,
+        /// Sitenin açtığı "Emin misiniz?" kutusunun cevabı: ok, cancel. Boş: kutu çıkarsa adım durur.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        dialog: String,
     },
     Type {
         #[serde(flatten)]

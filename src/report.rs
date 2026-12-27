@@ -24,6 +24,7 @@ pub fn explain(code: &str) -> &'static str {
         "no_data" => "forSaved'in istediği sütun yok: adı farklı, kaynak akış hiç kayıt yapmamış ya da o adda akış yok.",
         "bad_formula" => "calc formülü okunamadı: yalnız sayı, {{ad}}, + - * / ve parantez olur.",
         "bad_date" => "Takvim ya da saat alanına uymayan değer. Tarih gg.aa.yyyy ya da yyyy-aa-gg, saat SS:DD olmalı.",
+        "dialog" => "Tıklayınca site tarayıcı kutusuyla soru sordu (ör. Silinsin mi?) ve adımda cevabı yoktu; İptal denildi, işlem yapılmadı. İşlem isteniyorsa click adımına \"dialog\":\"ok\" ekle; silme gibi geri alınamayan işte önce kullanıcıya sor.",
         "no_item" => "item:true bir forEach döngüsünün dışında kullanılmış.",
         "unknown_var" => "{{…}} içindeki ad o noktada tanımlı değil: save adımı daha önce çalışmamış ya da adı farklı.",
         "needs_value" => "Akışta DOLDUR: ya da [[gizli:N]] kalmış. Kullanıcı bu değerleri panelde doldurmalı; değeri sen isteme.",

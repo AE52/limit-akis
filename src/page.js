@@ -52,8 +52,21 @@
     window[OPEN] = window.open;
     window.open = (u) => { if (u) location.assign(u); return window; };
   };
-  const arm = (here) => {
+  // Kutu sayfayı dondurur: cevabı baştan bellidir. Cevap verilmemişse "hayır" denir ve ASKED kalır.
+  const ASKED = "data-limit-akis-sordu", BOX = Symbol.for("limit-akis-kutu");
+  const answer = (say) => {
+    const root = document.documentElement, reply = (yes, no) => { if (!say) root.setAttribute(ASKED, ""); return say === "ok" ? yes : no; };
+    root.removeAttribute(ASKED);
+    window[BOX] ??= { alert: window.alert, confirm: window.confirm, prompt: window.prompt };
+    window.alert = () => {};
+    window.confirm = () => reply(true, false);
+    window.prompt = (_, d) => reply(String(d ?? ""), null);
+  };
+  const asked = () => document.documentElement.hasAttribute(ASKED);
+  const disarm = () => { stayHere(false); Object.assign(window, window[BOX]); delete window[BOX]; return true; };
+  const arm = (here, say) => {
     stayHere(here);
+    answer(say);
     const root = document.documentElement, stay = () => root.removeAttribute(LEAVING);
     // Yavaş sitede yeni sayfa gelene kadar eskisi durur; bu işaret onunla birlikte gider.
     globalThis.navigation?.addEventListener("navigate", (e) => { if (!e.destination.sameDocument && e.downloadRequest == null) root.setAttribute(LEAVING, ""); });
@@ -202,5 +215,5 @@
     out.push(...all(document, ACT + ",h1,h2").filter((e) => !lists.some((l) => l.parent.contains(e))).slice(0, safe ? 40 : 80).map((e) => line(e, safe ? code(e) : unique(e))));
     return out.join("\n");
   };
-  return { count, outline, diag, mark, arm, missed, leaving, stamp, fresh, focus, attr, choose, dated, nudge, cond, pick };
+  return { count, outline, diag, mark, arm, disarm, asked, missed, leaving, stamp, fresh, focus, attr, choose, dated, nudge, cond, pick };
 })()

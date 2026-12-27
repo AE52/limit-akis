@@ -107,6 +107,9 @@ impl Check {
                 self.errors.push(format!("{at}: text ya da selector gerekli"));
             }
         }
+        if !matches!(v["dialog"].as_str(), None | Some("" | "ok" | "cancel")) {
+            self.errors.push(format!("{at}.dialog: ok ya da cancel olmalı"));
+        }
         if (v["item"] == true || v["cond"]["item"] == true) && !inside.each {
             self.errors.push(format!("{at}: item:true yalnız forEach içinde olur"));
         }

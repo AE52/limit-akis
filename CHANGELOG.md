@@ -2,6 +2,24 @@
 
 Önemli değişiklikler bu dosyada tutulur. Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenindedir. Kayıtlı ilk sürüm 0.2.0'dır.
 
+## [0.10.0] - 2026-12-27
+
+*English: click steps can answer the site's "Are you sure?" dialog, flows can be moved from Rustca to the built-in extension in one click, and the extension's switch, Cancel and self-update are now tested.*
+
+### Eklendi
+
+- Tıkla adımında "site “Emin misiniz?” derse": Tamam de, İptal de ya da akışı durdur. Eskiden kutu açılınca akış takılıyordu.
+- Rustca profiliyle kayıtlı akışları tek düğmeyle Limit Akış eklentisine geçirme (aynı hesap iki eklentide de bağlıysa).
+- Eklentinin kapatma düğmesi, Chrome çubuğundaki İptal ve kendini yenileme artık otomatik testte.
+
+### Bilmen gereken
+
+- Chrome'da Geliştirici modu açık kalmalı; kapalıyken Chrome, yenilenen eklentiyi devre dışı bırakır. Panel ve README artık bunu söylüyor.
+
+### Değişti
+
+- Cevabı seçilmemiş bir "Emin misiniz?" kutusu çıkarsa İptal denir ve akış o adımda durur. Eskiden kutuya kendin basıyorsan adımda cevabı seç.
+
 ## [0.9.0] - 2026-12-27
 
 *English: the program now brings its own Chrome extension, so Rustca is no longer needed and flows run on Windows too.*

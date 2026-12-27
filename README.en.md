@@ -44,7 +44,7 @@ cargo run --release -- kur
 
 Once, after `kur`:
 
-1. Open `chrome://extensions` in Chrome and turn on **Developer mode** at the top right.
+1. Open `chrome://extensions` in Chrome and turn on **Developer mode** at the top right. Leave it on: without it Chrome disables the extension when it updates.
 2. In the panel press **Chrome extension** → **Show the extension folder**. Drag the `limit-akis-eklentisi` folder that appears onto that page.
 
 The panel notices the connection by itself. If you use several Chrome profiles, load the extension in each; every flow lets you choose one. `kur` also updates the extension with each new version, so you do not load it again. You can switch it off from its icon.

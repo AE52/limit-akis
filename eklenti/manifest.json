@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Limit Akış",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Limit Akış programının akışlarını bu Chrome'da çalıştırır. Yalnız kendi açtığı sekmelere dokunur.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAlytJO3O4RIPHRvI9DOXf3tEIf33aMITK5W6jtbe3lmG1OhDEMInYugQl6Zi2Q0l4eh3YOxOfcZncUlYSAq8Ztt3ybW7P1VHbFmz87flxe8RENJP8EuOmIr86GC8I5XV/WX9x5z1+xmUoNAqRLoYwQO1+Q5Td3VkEtBPi3F2rza+dJsOINnv8q0pK4Z12Bn2eDd9o80yLAw6xJ7bWIqWk3xGgVgavzrMYczRSTfR5h8osM+aLAW/yC0N0lVZ7ckAvwYvtorVfoTnGftNrSEHZ1xdm2z0/30nRRKYQhKssWUyyOR0czhQmWKZFZrzpkfHpqVweukX2GKWrV0s4Nee2WwIDAQAB",
   "minimum_chrome_version": "120",

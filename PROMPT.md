@@ -46,7 +46,7 @@ Tetikleyici istemediysem hiçbirini yazma; elle çalıştırırım.
 
 | Adım | Örnek |
 | :- | :- |
-| Tıkla | `{"type":"click","text":"Giriş"}`; sayfa yeni sekmede açılıyorsa `"here":true` ekle: aynı sekmede açılır, `back` ile dönülür |
+| Tıkla | `{"type":"click","text":"Giriş"}`; sayfa yeni sekmede açılıyorsa `"here":true` ekle: aynı sekmede açılır, `back` ile dönülür. Site tarayıcı kutusuyla "Emin misiniz?" diye soruyorsa `"dialog":"ok"` (Tamam) ya da `"cancel"` (İptal); yazılmazsa kutu çıkınca akış durur |
 | Yaz | `{"type":"type","text":"Ara","value":"kitap","clear":true,"submit":true}`; `clear` önce alanı temizler, `submit` sonunda Enter'a basar. Takvim alanına `gg.aa.yyyy`, saat alanına `SS:DD` yaz |
 | Açılır menüden seç | `{"type":"select","text":"Şehir","value":"Ankara"}`; yalnız gerçek `<select>` için, `value` seçeneğin görünen yazısı. Sitenin kendi çizdiği menüde iki `click` kullan |
 | Metni kaydet | `{"type":"save","selector":"h1","name":"baslik"}`; döngüde her tur yeni bir satır ekler. `"attr":"href"` yazı yerine bağlantı adresini, `src` resim adresini, `value` alanın içindekini alır. `"temp":true` satır eklemez, yalnız `{{ad}}` olarak hatırlar. `"after":"No:"` ve `"before":"/"` metnin yalnız o yazıdan sonrasını / öncesini alır |
