@@ -49,6 +49,6 @@ jobs:
           out="$(npx -y @puppeteer/browsers install chrome@stable --path "$RUNNER_TEMP/tarayici" | tail -n 1)"
           echo "$out"
           echo "CHROME=${out#* }" >> "$GITHUB_ENV"
-      - run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} tests/chromium.sh --test sets
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} tests/chromium.sh --test sets ${{ runner.os == 'macOS' && '--test chrome' || '' }}
         env:
           CHROME_ARGS: ${{ runner.os == 'Linux' && '--no-sandbox' || '' }}
