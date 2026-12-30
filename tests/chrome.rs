@@ -584,7 +584,9 @@ fn board_builds_a_flow_from_screenshots() {
     assert_eq!(p.js("[cur.steps.length,cur.loose.length]"), json!([1, 1]));
     assert_eq!(read(&dir, "flows.json")[0]["loose"][0][0]["type"], "save");
     let drag = |from: &str, to: &str| {
-        p.js(&format!("(()=>{{fit();const c=e=>{{const r=e.getBoundingClientRect();return[r.left+r.width/2,r.top+r.height/2]}},a={from},b={to},[x,y]=c(a),[u,v]=c(b),e=(t,o,x,y)=>o.dispatchEvent(new PointerEvent(t,{{bubbles:true,button:0,clientX:x,clientY:y}}));e('pointerdown',a,x,y);e('pointermove',window,x+20,y);e('pointermove',window,u,v);e('pointerup',window,u,v);return 1}})()"));
+        // Küçük pencerede şema görünür alandan taşar, bildirim de kutunun üstüne gelebilir.
+        let seen = p.js(&format!("(()=>{{$('toast').className='gone';$('bview').scrollIntoView({{block:'end',behavior:'instant'}});fit();const c=e=>{{const r=e.getBoundingClientRect();return[r.left+r.width/2,r.top+r.height/2]}},a={from},b={to},[x,y]=c(a),[u,v]=c(b),hit=document.elementFromPoint(u,v),e=(t,o,x,y)=>o.dispatchEvent(new PointerEvent(t,{{bubbles:true,button:0,clientX:x,clientY:y}}));e('pointerdown',a,x,y);e('pointermove',window,x+20,y);e('pointermove',window,u,v);e('pointerup',window,u,v);return[b.contains(hit),hit?.id||hit?.className||'',u,v,innerWidth,innerHeight]}})()"));
+        assert_eq!(seen[0], true, "hedef kutu görünmüyor: {seen}");
         p.idle();
         p.stored();
     };
