@@ -12,6 +12,17 @@ pub struct Target {
     /// Seçici yoksa: öğenin görünen yazısı, alanlarda etiketi.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// Kullanıcının kendi ekran görüntüsünden kestiği parça (PNG, base64): hedef sayfada görünüşüyle aranır.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    /// Parçanın içinde tıklanacak nokta, 0-1 arası; yoksa ortası.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spot: Option<[f64; 2]>,
+    /// Parçanın kesildiği görüntü (data/goruntuler) ve oradaki yeri; yalnız yeniden işaretlemek için.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shot: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub area: Option<[f64; 4]>,
     pub label: String,
     /// Seçici, içinde bulunulan "her öğe için" döngüsünün o turdaki öğesine göredir.
     pub item: bool,
@@ -58,6 +69,9 @@ pub struct Step {
     /// Kapalı adım, içindekilerle birlikte atlanır; ayarları durur.
     #[serde(default, skip_serializing_if = "is_false")]
     pub off: bool,
+    /// Şemadaki yeri; çalışmayı etkilemez.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<[f64; 2]>,
     #[serde(flatten)]
     pub act: Act,
 }
@@ -123,6 +137,11 @@ pub enum Act {
     Key { key: String },
     Goto { url: String },
     WaitText { text: String },
+    /// Görüntü parçası sayfada görünene kadar.
+    WaitImage {
+        #[serde(flatten)]
+        target: Target,
+    },
     Sleep { seconds: f64 },
     Scroll { to: String },
     Back,
@@ -236,6 +255,9 @@ pub struct Flow {
     #[serde(default)]
     pub csv: bool,
     pub steps: Vec<Step>,
+    /// Şemada duran ama hiçbir yere bağlanmamış adımlar; çalışmaz.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub loose: Vec<Vec<Step>>,
 }
 
 impl Flow {

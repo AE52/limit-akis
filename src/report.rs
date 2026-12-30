@@ -11,6 +11,9 @@ use crate::{edit, lint, store};
 pub fn explain(code: &str) -> &'static str {
     match code {
         "element_not_found" => "Hedef öğe 20 saniye içinde görünür halde bulunamadı. seen.matches 0 ise seçici ya da yazı yanlış veya başka sayfadayız (seen.host); matches var ama visible 0 ise öğe gizli: önce menüyü açan ya da kaydıran adım gerekir. seen.item false ise forEach öğesi artık sayfada yok: turun sonunda back eksik olabilir. seen.page hata anındaki sayfanın metinsiz iskeletidir: doğru seçiciyi oradan bul. seen.frames > 0 ise öğe bir iframe içinde olabilir; bunlar seçiciyle bulunamaz.",
+        "image_not_found" => "Kullanıcının işaretlediği görüntü parçası sayfada bulunamadı. seen.score en iyi benzerliktir (0-1): 0,7-0,9 ise site görünüşü değişmiş, daha düşükse başka sayfadayız ya da önünde bir şey var. Görüntüyü sen göremezsin; kullanıcı şemada yeniden işaretlemeli ya da adıma text eklenmeli.",
+        "image_many" => "İşaretlenen parça sayfada birden çok yerde aynı görünüyor. Kullanıcı ayırt eden bir yazıyı da içine alacak kadar geniş işaretlemeli.",
+        "bad_image" => "Adımdaki görüntü parçası okunamadı ya da düz renk. Kullanıcı yeniden işaretlemeli.",
         "timeout" => "waitText'in beklediği metin 45 saniyede görünmedi ya da sayfa yüklenmedi. Metnin sayfadakiyle aynı olduğunu ve önceki adımın gerçekten işlediğini kontrol et.",
         "step_failed" => "Tarayıcı adımı uygulayamadı: geçersiz CSS seçici, bilinmeyen tuş ya da sayfa hatası.",
         "tab_closed" => "Akışın sekmesi çalışırken kapandı.",
@@ -66,7 +69,7 @@ pub fn stopped() -> io::Result<Value> {
     let runs = store::read("runs.json", json!([]))?;
     Ok(store::flows()?.iter().filter_map(|f| {
         let r = runs.as_array()?.iter().find(|r| r["flow"] == f.id)?;
-        let failed = r["ok"] == false && !matches!(r["code"].as_str(), Some("cancelled" | "declined")) && r["steps"] == edit::hash(&f.steps);
+        let failed = r["ok"] == false && !matches!(r["code"].as_str(), Some("cancelled" | "declined")) && r["steps"] == edit::shape(&f.steps);
         failed.then(|| (f.id.clone(), r["step"].clone()))
     }).collect::<serde_json::Map<_, _>>().into())
 }
@@ -94,7 +97,7 @@ pub fn of(f: &Flow, nth: usize) -> io::Result<Value> {
         out["recoveredErrors"] = e.iter().map(|e| with_step(e, &steps)).collect();
     }
     let columns = if nth == 0 { columns(&f.id)? } else { json!([]) };
-    let same = r["steps"] == edit::hash(&f.steps);
+    let same = r["steps"] == edit::shape(&f.steps);
     if same {
         out["findings"] = lint::findings(&steps, &r["stats"], &columns).into();
     }

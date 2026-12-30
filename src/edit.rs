@@ -72,10 +72,27 @@ pub fn hash(v: &impl serde::Serialize) -> String {
     format!("{:016x}", h.finish())
 }
 
-/// Yazılan değerleri ve listeleri sırayla gezer; [[gizli:N]] numaraları bu sıradır (panel.html ile aynı).
+/// Adımların özeti; şemada yalnız yeri değişen kutu aynı adım sayılır.
+pub fn shape(steps: &[crate::flow::Step]) -> String {
+    fn still(steps: &mut Value) {
+        for s in steps.as_array_mut().into_iter().flatten().filter_map(Value::as_object_mut) {
+            s.remove("at");
+            for k in ["steps", "otherwise"] {
+                if let Some(inner) = s.get_mut(k) {
+                    still(inner);
+                }
+            }
+        }
+    }
+    let mut v = serde_json::to_value(steps).unwrap_or_default();
+    still(&mut v);
+    hash(&v)
+}
+
+/// Yazılan değerleri, listeleri ve görüntüleri sırayla gezer; [[gizli:N]] numaraları bu sıradır (panel.html ile aynı).
 fn secrets(steps: &mut Value, f: &mut impl FnMut(&mut String)) {
     for s in steps.as_array_mut().into_iter().flatten() {
-        for k in ["value", "items"] {
+        for k in ["value", "items", "image"] {
             if let Some(Value::String(t)) = s.get_mut(k) && !t.is_empty() && !only_vars(t) {
                 f(t);
             }
@@ -102,7 +119,9 @@ fn only_vars(t: &str) -> bool {
 /// Kayıttan kalan etiketler sayfa metnidir, dışarı verilmez.
 fn bare(steps: &mut Value) {
     for s in steps.as_array_mut().into_iter().flatten().filter_map(Value::as_object_mut) {
-        s.remove("label");
+        for k in ["label", "shot", "area", "at"] {
+            s.remove(k);
+        }
         if s.contains_key("selector") || s.contains_key("text") {
             s.remove("x");
             s.remove("y");
@@ -123,6 +142,7 @@ pub fn masked(f: &Flow) -> Value {
     bare(&mut v["steps"]);
     if let Some(o) = v.as_object_mut() {
         o.remove("profile");
+        o.remove("loose");
     }
     v
 }

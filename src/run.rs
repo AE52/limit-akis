@@ -307,7 +307,7 @@ fn write_csv(f: &Flow) -> io::Result<()> {
 /// Kayda adım değeri ya da sayfa metni yazılmaz.
 fn record(f: &Flow, o: &Outcome) -> io::Result<()> {
     let run = json!({"flow": f.id, "at": store::now(), "ok": o.ok, "step": o.step, "code": o.code, "actions": o.actions, "skipped": o.skipped, "capped": o.capped,
-        "seen": o.seen, "errors": o.errors, "trace": o.trace, "stats": o.stats, "steps": edit::hash(&f.steps)});
+        "seen": o.seen, "errors": o.errors, "trace": o.trace, "stats": o.stats, "steps": edit::shape(&f.steps)});
     store::update("runs.json", json!([]), |v| {
         if let Value::Array(a) = v {
             a.insert(0, run);

@@ -61,6 +61,40 @@ pub fn uploads() -> io::Result<PathBuf> {
     Ok(dir)
 }
 
+/// Şemaya atılan ekran görüntüleri: yalnız yeniden işaretlemek için durur, hiçbir yere gönderilmez.
+fn images() -> io::Result<PathBuf> {
+    let dir = data()?.join("goruntuler");
+    os::private_dir(&dir)?;
+    Ok(dir)
+}
+
+fn image(id: &str) -> io::Result<PathBuf> {
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    Ok(images()?.join(id))
+}
+
+pub fn put_image(id: &str, data: &str) -> io::Result<()> {
+    os::private_file().truncate(true).open(image(id)?)?.write_all(data.as_bytes())
+}
+
+pub fn get_image(id: &str) -> io::Result<String> {
+    fs::read_to_string(image(id)?)
+}
+
+/// Hiçbir akışta kalmayan görüntüleri siler; geri alma için bir gün bekler.
+pub fn prune_images() -> io::Result<()> {
+    let used = serde_json::to_string(&flows()?)?;
+    for f in fs::read_dir(images()?)?.flatten() {
+        let old = f.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|e| e.as_secs() > 86_400));
+        if old && f.file_name().to_str().is_some_and(|n| !used.contains(n)) {
+            let _ = fs::remove_file(f.path());
+        }
+    }
+    Ok(())
+}
+
 pub const MAX_UPLOAD: u64 = 25 << 20;
 
 pub fn upload(name: &str) -> Result<(String, Vec<u8>), &'static str> {

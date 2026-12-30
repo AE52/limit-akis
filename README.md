@@ -95,6 +95,16 @@ Setler [src/sets.json](src/sets.json) içindedir; `<<ad>>` yerine doldurulan ala
 3. **Buraya ekle** ile yeni adımların hangi döngünün içine gireceğini seç.
 4. **Şimdi dene** ile çalıştır, sonra **Ne zaman çalışsın?** bölümünden tetikleyiciyi seç.
 
+### Şemayla
+
+Akış **Şema** görünümünde kutular ve bağlantılarla kurulur; **Liste** aynı adımları alt alta gösterir.
+
+1. **+ Tetikleyici** ile ne zaman başlayacağını seç, ör. **Limit dolunca**.
+2. Ekran görüntülerini şemaya sürükle ya da yapıştır. Her birinde basılacak yeri işaretle; sırayla uç uca eklenirler.
+3. Kutunun sağındaki noktayı başka kutuya sürükleyerek bağla, boşluğa bırakarak yeni adım ekle. Bağlı olmayan kutular çalışmaz.
+
+Akış çalışırken işaretlediğin parçayı sayfanın görüntüsünde arar (yapay zekâ yok) ve gerekirse kaydırır. Yeterince benzemeyen ya da birden çok yerde görünen şeye tıklamaz, durur. Sitenin görünüşü değişirse yeniden işaretlemek gerekir; adıma üstündeki yazıyı da eklersen görüntü tutmadığında onunla dener. Görüntüler `~/.limit-akis/data` içinde kalır.
+
 ### Ne zaman çalışır
 
 | Tetikleyici | |

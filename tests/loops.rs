@@ -210,7 +210,7 @@ fn prompt_documents_every_step_and_its_example_is_valid() {
     assert_eq!((f.daily_time(), f.confirm, f.enabled), (Some((9, 0)), true, false));
     let e = serde_json::from_value::<Step>(json!({"type": "?"})).unwrap_err().to_string();
     let kinds: Vec<_> = e.split('`').skip(3).step_by(2).collect();
-    assert_eq!(kinds.len(), 24, "{e}");
+    assert_eq!(kinds.len(), 25, "{e}");
     for k in kinds {
         assert!(PROMPT.contains(&format!("\"type\":\"{k}\"")), "promptta yok: {k}");
     }

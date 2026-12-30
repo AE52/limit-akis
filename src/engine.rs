@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::bridge::{Browser, code_of};
 use crate::calc::{calc, show};
+use crate::find::{self, Found, Gray};
 use crate::flow::{Act, Cond, CondKind, Flow, Step, Target};
 use crate::{store, when};
 
@@ -169,6 +170,9 @@ impl<'a> Engine<'a> {
 
     /// Hedefi bulup işaretler; köprüye verilecek yer bilgisini döndürür.
     fn locate(&self, t: &Target, field: bool) -> Result<Value, End> {
+        if t.selector.is_none() && let Some(image) = &t.image {
+            return self.look(image, t, field);
+        }
         // Yaz adımı bir alan arar, ötekiler herhangi bir öğe.
         let text = if t.selector.is_none() { t.text.as_deref() } else { None };
         if t.selector.is_none() && text.is_none() {
@@ -194,6 +198,64 @@ impl<'a> Engine<'a> {
             self.call("screenshot", json!({"format": "jpeg", "quality": 30, "width": 100}))?;
         }
         Ok(json!({"selector": MARKED, "js": hidden}))
+    }
+
+    /// Görüntü parçasını sayfanın o anki görüntüsünde arar; yeri CSS pikseliyle.
+    fn glimpse(&self, part: &Gray) -> Result<Result<[f64; 4], f32>, End> {
+        let r = self.call("screenshot", json!({"format": "png"}))?;
+        let page = r["png"].as_str().and_then(find::unbase64).and_then(|b| find::decode(&b)).ok_or(End::Fail("step_failed"))?;
+        // Görüntü kaydırma çubuğunu da içerir; genişliği sayfanın kendisi söyler.
+        let k = self.js("width", json!([]))?.as_f64().filter(|w| *w > 0.0).ok_or(End::Fail("step_failed"))? / page.w as f64;
+        match find::find(&page, part).ok_or(End::Fail("bad_image"))? {
+            Found::Hit(h) => Ok(Ok([h.x * k, h.y * k, h.w * k, h.h * k])),
+            Found::Many => Err(End::Fail("image_many")),
+            Found::None(score) => Ok(Err(score)),
+        }
+    }
+
+    /// Kullanıcının işaretlediği yeri görünüşünden bulur. Ekranda yoksa sayfayı baştan sona gezer; yine yoksa yazısıyla dener.
+    fn look(&self, image: &str, t: &Target, field: bool) -> Result<Value, End> {
+        let part = find::unbase64(image).and_then(|b| find::decode(&b)).ok_or(End::Fail("bad_image"))?;
+        let began = Instant::now();
+        let (mut last, mut best, mut many) = (None::<[f64; 4]>, 0f32, false);
+        let still = self.poll(self.patience, || {
+            many = false;
+            let at = match self.glimpse(&part) {
+                Ok(Ok(at)) => at,
+                Ok(Err(score)) => {
+                    (last, best) = (None, best.max(score));
+                    // Önce sayfanın yüklenmesine zaman tanınır.
+                    if began.elapsed() > self.patience.min(Duration::from_secs(4)) {
+                        self.js("roll", json!([]))?;
+                    }
+                    return Ok(false);
+                }
+                Err(e) => {
+                    many = e == End::Fail("image_many");
+                    last = None;
+                    return Err(e);
+                }
+            };
+            // Yüklenirken kayan sayfada eski yere tıklanmasın: iki bakışta da aynı yerde olmalı.
+            let same = last.is_some_and(|l| (l[0] - at[0]).abs() < 3.0 && (l[1] - at[1]).abs() < 3.0);
+            last = Some(at);
+            Ok(same)
+        })?;
+        let Some([x, y, w, h]) = last.filter(|_| still) else {
+            if let Some(text) = t.text.as_deref().filter(|t| !t.is_empty()) {
+                return self.locate(&Target { text: Some(text.into()), ..Target::default() }, field);
+            }
+            let mut seen = self.js("diag", json!([[], null, null, false])).unwrap_or_default();
+            if seen.is_object() {
+                seen["score"] = json!((f64::from(best) * 100.0).round() / 100.0);
+            }
+            *self.seen.borrow_mut() = seen;
+            return Err(End::Fail(if many { "image_many" } else { "image_not_found" }));
+        };
+        let [fx, fy] = t.spot.unwrap_or([0.5, 0.5]);
+        let (x, y) = ((x + w * fx.clamp(0.0, 1.0)).round(), (y + h * fy.clamp(0.0, 1.0)).round());
+        self.js("at", json!([x, y, field]))?;
+        Ok(json!({"x": x, "y": y, "js": false}))
     }
 
     fn holds(&self, c: &Cond) -> Result<bool, End> {
@@ -449,7 +511,7 @@ impl<'a> Engine<'a> {
                 Ok(())
             }
             Act::Save { target, name, attr, temp, after, before } => {
-                if target.selector.is_none() && target.text.is_none() {
+                if target.selector.is_none() && target.text.is_none() && target.image.is_none() {
                     return Err(End::Fail("element_not_found"));
                 }
                 self.locate(target, false)?;
@@ -519,6 +581,7 @@ impl<'a> Engine<'a> {
                 }
                 Ok(())
             }
+            Act::WaitImage { target } => self.locate(target, false).map(drop),
             Act::Sleep { seconds } => self.rest(secs(*seconds)),
             Act::Scroll { to } => {
                 let params = if to == "bottom" || to == "top" { json!({"to": to}) } else { json!({}) };
@@ -650,7 +713,7 @@ fn saves(steps: &[Step]) -> Vec<&str> {
 }
 
 /// Yeniden denemenin ya da turu atlamanın çözmeyeceği hatalar.
-fn base64(bytes: &[u8]) -> String {
+pub fn base64(bytes: &[u8]) -> String {
     const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     bytes.chunks(3).flat_map(|c| {
         let n = c.iter().fold(0u32, |n, &b| n << 8 | b as u32) << (8 * (3 - c.len()));
@@ -684,7 +747,7 @@ fn mime(name: &str) -> &'static str {
 }
 
 fn fatal(code: &str) -> bool {
-    matches!(code, "cancelled" | "declined" | "step_limit" | "tab_closed" | "stopped" | "chrome_not_connected" | "chrome_disconnected" | "blocked_site" | "no_item" | "unknown_var" | "no_data" | "bad_formula")
+    matches!(code, "cancelled" | "declined" | "step_limit" | "tab_closed" | "stopped" | "chrome_not_connected" | "chrome_disconnected" | "blocked_site" | "no_item" | "unknown_var" | "no_data" | "bad_formula" | "bad_image")
 }
 
 fn between<'a>(text: &'a str, after: &str, before: &str) -> Option<&'a str> {

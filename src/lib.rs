@@ -2,6 +2,7 @@ pub mod bridge;
 pub mod calc;
 pub mod edit;
 pub mod engine;
+pub mod find;
 pub mod flow;
 pub mod host;
 pub mod import;

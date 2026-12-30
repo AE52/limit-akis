@@ -2,6 +2,16 @@
 
 Önemli değişiklikler bu dosyada tutulur. Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) düzenindedir. Kayıtlı ilk sürüm 0.2.0'dır.
 
+## [0.13.0] - 2026-12-29
+
+*English: build flows as a diagram by connecting boxes, and add your own screenshots as steps: mark where to press and the flow finds that place on the page.*
+
+### Eklendi
+
+- **Şema:** akış artık kutular ve bağlantılarla da kurulur. Tetikleyiciler (limit dolunca, limit yenilenince, saat, aralık, olay) soldadır; kutunun sağındaki noktayı başka kutuya sürükleyerek uç uca eklersin. Döngünün "her tur", koşulun "ise" ve "değilse" çıkışları ayrıdır. **Liste** görünümü duruyor; ikisi aynı akışı gösterir.
+- **Kendi ekran görüntülerinden adım:** görüntüleri şemaya sürükle, yapıştır ya da seç; her biri sırayla bir adım olur. İçinde basılacak yeri işaretlersin, akış çalışırken aynı görünen yeri sayfada arar ve gerekirse kaydırır. Emin olmadığı ya da birden çok yerde gördüğü şeye tıklamaz, durur. Yapay zekâ kullanılmaz, görüntüler bilgisayarından çıkmaz.
+- **Görünene kadar bekle** adımı.
+
 ## [0.12.0] - 2026-12-27
 
 *English: undo and redo for steps, turn a step off without deleting it, see the step where a run stopped, and see when a scheduled flow runs next.*

@@ -10,6 +10,7 @@ fn target(s: &Value) -> String {
     let at = match (s["selector"].as_str(), s["text"].as_str()) {
         (Some(""), _) => "öğenin kendisi".into(),
         (Some(c), _) => format!("`{c}`"),
+        _ if s["image"].is_string() => "görüntüde işaretlenen yer".into(),
         (_, Some(t)) => format!("\"{t}\" yazan öğe"),
         _ => "sabit koordinat".into(),
     };
@@ -49,6 +50,7 @@ pub fn outline(steps: &Value) -> String {
             "save" => format!("{}: {}{} → {} \"{}\"", if s["temp"] == true { "hatırla" } else { "kaydet" }, target(s), [("", "attr"), ("sonrası: ", "after"), ("öncesi: ", "before")].iter().filter(|(_, k)| !t(k).is_empty()).map(|(n, k)| format!(" ({n}{})", t(k))).collect::<String>(), if s["temp"] == true { "değişken" } else { "sütun" }, t("name")),
             "goto" => format!("git: {}", t("url")),
             "waitText" => format!("\"{}\" görünene kadar bekle", t("text")),
+            "waitImage" => "işaretlenen görüntü görünene kadar bekle".into(),
             "sleep" => format!("{} sn bekle", s["seconds"]),
             "key" => format!("tuş: {}", t("key")),
             "scroll" => format!("kaydır: {}", t("to")),
@@ -115,7 +117,7 @@ fn check(steps: &Value, prefix: &str, retrying: bool, mut asked: bool, out: &mut
         let mut warn = |what: &str| out.push(json!({"path": path, "warning": what}));
         let (k, inner, before) = (kind(s), &s["steps"], i.checked_sub(1).map(|p| kind(&all[p])));
         let targeted = matches!(k, "click" | "type" | "save" | "select");
-        if targeted && s["selector"].is_null() && s["text"].is_null() {
+        if targeted && s["selector"].is_null() && s["text"].is_null() && s["image"].is_null() {
             warn("Hedef sabit koordinat: pencere boyutu ya da sayfa değişirse yanlış yere tıklar. text ya da selector kullan.");
         }
         if let Some(c) = s["selector"].as_str() && targeted && (c.matches(":nth-of-type").count() > 2 || c.matches('>').count() > 5) {
@@ -138,7 +140,7 @@ fn check(steps: &Value, prefix: &str, retrying: bool, mut asked: bool, out: &mut
         if k == "forEach" && has(inner, &["click", "goto"]) && !has(inner, &["back"]) {
             warn("Döngüde sayfa değişiyorsa sonraki turda öğeler bulunamaz: turun sonuna back ekle. Tıklama sayfayı değiştirmiyorsa sorun yok.");
         }
-        if k == "while" && !has(inner, &["click", "type", "select", "upload", "key", "goto", "reload", "scroll", "back", "sleep", "break", "waitText"]) {
+        if k == "while" && !has(inner, &["click", "type", "select", "upload", "key", "goto", "reload", "scroll", "back", "sleep", "break", "waitText", "waitImage"]) {
             warn("Döngünün içi koşulu değiştirmiyor: en çok sınırına kadar döner.");
         }
         if k == "repeat" && let Some(last) = list(inner).last() && kind(last) == "if" && has(&last["steps"], &["click"]) && !has(&last["otherwise"], &["break"]) {

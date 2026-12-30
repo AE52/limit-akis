@@ -11,7 +11,9 @@ use crate::flow::{Act, Flow, Step};
 use crate::{edit, import, install, os, report, run, sets, store};
 
 const PANEL: &str = include_str!("panel.html");
-const MAX_BODY: u64 = 8 << 20;
+const BOARD_CSS: &str = include_str!("board.css");
+const BOARD_JS: &str = include_str!("board.js");
+const MAX_BODY: u64 = 24 << 20;
 
 pub struct Panel {
     server: Server,
@@ -43,6 +45,7 @@ impl Panel {
     }
 
     pub fn serve(self: &Arc<Self>) {
+        let _ = store::prune_images();
         let workers: Vec<_> = (0..4).map(|_| {
             let me = self.clone();
             std::thread::spawn(move || while let Ok(r) = me.server.recv() { me.answer(r) })
@@ -58,7 +61,7 @@ impl Panel {
         let (host_ok, token_ok) = (header("Host") == self.host, header("X-Token") == self.token);
         let (code, kind, body) = match (req.method(), req.url()) {
             _ if !host_ok => (403, "text/plain", String::new()),
-            (Method::Get, "/") => (200, "text/html; charset=utf-8", PANEL.to_string()),
+            (Method::Get, "/") => (200, "text/html; charset=utf-8", PANEL.replacen("/*board.css*/", BOARD_CSS, 1).replacen("/*board.js*/", BOARD_JS, 1)),
             (Method::Post, url) if token_ok && url.starts_with("/api/") => {
                 let name = url[5..].to_string();
                 let mut body = String::new();
@@ -122,6 +125,14 @@ fn api(name: &str, mut b: Value) -> Result<Value, &'static str> {
             os::open(&store::uploads().map_err(disk)?).map_err(disk)?;
             json!({})
         }
+        // Şemaya atılan ekran görüntüsü (data: adresi olarak).
+        "imageput" => {
+            let data = b["data"].as_str().filter(|d| d.starts_with("data:image/")).ok_or("bad_request")?;
+            let id = edit::hash(&data);
+            store::put_image(&id, data).map_err(disk)?;
+            json!({"id": id})
+        }
+        "imageget" => json!({"data": store::get_image(b["id"].as_str().unwrap_or_default()).map_err(|_| "no_image")?}),
         "forget" => {
             edit::forget(b["id"].as_str().ok_or("bad_request")?).map_err(disk)?;
             json!({})

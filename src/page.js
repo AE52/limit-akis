@@ -31,6 +31,23 @@
     el.setAttribute(MARK, "");
     return document.visibilityState === "hidden" ? "hidden" : true;
   };
+  // Görüntüden bulunan nokta: oradaki düğme ya da alan işaretlenir.
+  const at = (x, y, field) => {
+    document.querySelectorAll(`[${MARK}]`).forEach((e) => e.removeAttribute(MARK));
+    const hit = document.elementFromPoint(x, y), near = hit?.closest("label")?.control;
+    const el = field ? hit?.closest(FIELDS) ?? (near?.matches(FIELDS) ? near : hit) : hit?.closest("a,button,input,textarea,select,label,summary,[role=button],[role=link],[role=tab],[role=menuitem]") ?? hit;
+    el?.setAttribute(MARK, "");
+    return !!el;
+  };
+  const width = () => innerWidth;
+  // Aranan yer ekranda değilse bir ekran aşağı; en alttaysa baştan.
+  const roll = () => {
+    const e = document.scrollingElement;
+    if (!e) return false;
+    const end = e.scrollHeight - innerHeight - scrollY < 2;
+    scrollTo({ top: end ? 0 : scrollY + innerHeight * 0.7, behavior: "instant" });
+    return true;
+  };
   // Hedef bulunamadığında: sayfa metni vermeden neden bulunamadığı.
   const diag = (chain, s, t, field) => {
     const root = inside(chain), hits = !root ? [] : t ? [...root.querySelectorAll("*")].filter((e) => (!field || e.matches(FIELDS)) && names(e).some((n) => n.includes(low(t).trim()))) : [...root.querySelectorAll(s || "*")];
@@ -241,5 +258,5 @@
     out.push(...all(document, ACT + ",h1,h2").filter((e) => !lists.some((l) => l.parent.contains(e))).slice(0, safe ? 40 : 80).map((e) => line(e, safe ? code(e) : unique(e))));
     return out.join("\n");
   };
-  return { count, outline, diag, mark, arm, disarm, hasFile, filePart, attach, asked, missed, leaving, stamp, fresh, focus, attr, choose, dated, nudge, cond, pick };
+  return { count, outline, diag, mark, at, width, roll, arm, disarm, hasFile, filePart, attach, asked, missed, leaving, stamp, fresh, focus, attr, choose, dated, nudge, cond, pick };
 })()

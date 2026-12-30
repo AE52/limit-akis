@@ -42,6 +42,8 @@ Tetikleyici istemediysem hiçbirini yazma; elle çalıştırırım.
 
 `"item": true` eklenirse hedef, içinde bulunulan `forEach` döngüsünün o turdaki öğesinin içinde aranır. Öğenin kendisi için `"selector": ""` yaz. İsteğe bağlı `label`, panelde görünen kısa addır. Program hedefi 20 saniyeye kadar bekler; öncesine `sleep` koyma.
 
+`"image": "[[gizli:3]]"` olan adımın yerini kullanıcı kendi ekran görüntüsünde işaretlemiştir: aynen koru, yenisini yazma. `{"type":"waitImage","image":"[[gizli:3]]"}` o görüntü sayfada görünene kadar bekler.
+
 # Adımlar
 
 | Adım | Örnek |

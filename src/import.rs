@@ -8,7 +8,7 @@ use crate::flow::{Flow, Step};
 use crate::{calc, store, when};
 
 pub const PROMPT: &str = include_str!("../PROMPT.md");
-const KEYS: [&str; 18] = ["name", "goal", "url", "steps", "enabled", "onReset", "everyMin", "dailyAt", "days", "hours", "event", "cooldownMin", "keepTab", "keepHistory", "then", "onFail", "csv", "confirm"];
+const KEYS: [&str; 19] = ["name", "goal", "url", "steps", "enabled", "onReset", "everyMin", "dailyAt", "days", "hours", "event", "cooldownMin", "keepTab", "keepHistory", "then", "onFail", "csv", "confirm", "loose"];
 
 #[derive(Default)]
 struct Check {
@@ -106,9 +106,12 @@ impl Check {
         let kind = v["type"].as_str().unwrap_or_default();
         if matches!(kind, "click" | "type" | "save" | "select") {
             let given = |k: &str| v[k].is_string() && (v[k] != "" || (k == "selector" && v["item"] == true));
-            if !given("selector") && !given("text") && !(v["x"].is_number() && v["y"].is_number()) {
+            if !given("selector") && !given("text") && !given("image") && !(v["x"].is_number() && v["y"].is_number()) {
                 self.errors.push(format!("{at}: text ya da selector gerekli"));
             }
+        }
+        if kind == "waitImage" && v["image"].as_str().is_none_or(str::is_empty) {
+            self.errors.push(format!("{at}: waitImage yalnız kullanıcının panelde işaretlediği görüntüyle olur; yazı için waitText kullan"));
         }
         if kind == "upload" && v["value"].as_str().is_none_or(|s| s.trim().is_empty() || s.contains(['/', '\\'])) {
             self.errors.push(format!("{at}.value: yalnız dosya adı olmalı, klasör yolu değil; ör. rapor.pdf ya da *.pdf"));

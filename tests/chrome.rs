@@ -103,7 +103,7 @@ fn start(name: &str) -> (Panel, PathBuf) {
     let p = Panel { b, tab, child };
     p.until("$('profile').options.length>0");
     // Testler Türkçe yazıları okur; kullanıcının seçtiği dil çerezi değişmez.
-    p.js("tongue('tr'),1");
+    p.js("tongue('tr'),setView('liste'),1");
     p.idle();
     (p, dir)
 }
@@ -508,6 +508,7 @@ fn menus_links_and_new_records_from_the_panel() {
 #[test]
 fn every_panel_text_has_an_english_version() {
     let html = include_str!("../src/panel.html");
+    let board = include_str!("../src/board.js");
     let (dict, rest) = html.split_once("const EN={").unwrap().1.split_once("\n").unwrap().1.split_once("};\n").unwrap();
     let known = |s: &str| dict.contains(&format!("\"{s}\":\""));
     let mut missing: Vec<&str> = ["T(\"", "no(\""].iter().flat_map(|call| rest.split(call).skip(1)).filter_map(|t| t.split('"').next()).filter(|s| !known(s)).collect();
@@ -516,7 +517,109 @@ fn every_panel_text_has_an_english_version() {
         let Some((_, t)) = rest.split_once(table) else { continue };
         missing.extend(t.split(";\n").next().unwrap().split('"').skip(1).step_by(2).filter(|s| s.chars().any(|c| "çğıöşüÇĞİÖŞÜ".contains(c)) && !known(s) && *s != "Devam edilsin mi?"));
     }
+    // Şemada her Türkçe yazı bir yerde T() ile çevrilir.
+    missing.extend(board.lines().filter(|l| !l.trim_start().starts_with("//")).flat_map(|l| l.split('"').skip(1).step_by(2)).filter(|s| s.chars().any(|c| "çğıöşüÇĞİÖŞÜ".contains(c)) && !known(s) && *s != "Gönder"));
     assert!(missing.is_empty(), "{missing:?}");
+}
+
+/// Şemada: tetikleyici eklenir, ekran görüntüleri uç uca dizilir, işaretlenen yerler sayfada bulunur, bağlantılar koparılıp kurulur.
+#[test]
+#[ignore = "tests/chromium.sh ile ya da bağlı bir Chrome ile"]
+fn board_builds_a_flow_from_screenshots() {
+    let base = site(Arc::default());
+    let (p, dir) = start("sema");
+    // Kullanıcının atacağı görüntüler: sahte sitenin iki sayfası.
+    let photo = |url: &str| {
+        let tab = p.b.call("open", json!({"url": format!("{base}{url}")})).unwrap()["tab"].clone();
+        let r = p.b.call("screenshot", json!({"tab": tab, "format": "png"})).unwrap();
+        p.b.call("close", json!({"tab": tab})).unwrap();
+        r
+    };
+    let (one, two) = (photo("/?p=2"), photo("/urun/3"));
+    p.press("$('new')");
+    p.js(&format!("setView('sema'),cur.profile='',$('name').value='Şemadan',$('name').onchange(),$('url').value='{base}/?p=2',$('url').onchange(),1"));
+    p.idle();
+    // Tetikleyici.
+    p.js("$('btrig').click(),1");
+    p.press("[...document.querySelectorAll('#bmenul button')].find(b=>b.textContent.includes('Limit dolunca'))");
+    assert_eq!(p.js("cur.enabled"), true);
+    // İki görüntü birden; sıraları dosya adından.
+    p.js(&format!("(async()=>{{const f=async(b,n)=>new File([await (await fetch('data:image/png;base64,'+b)).blob()],n,{{type:'image/png',lastModified:1}});addShots([await f({},'2.png'),await f({},'1.png')])}})(),1", two["png"], one["png"]));
+    p.until("$('shotd').open&&cur.steps.length===2");
+    p.idle();
+    let (w, h) = (one["viewW"].as_f64().unwrap(), one["viewH"].as_f64().unwrap());
+    // Yakındaki noktalar arasında gerçek sürükleme: görüntüdeki yer CSS pikseliyle.
+    let frame = |x0: f64, y0: f64, x1: f64, y1: f64| {
+        p.js(&format!("(()=>{{$('shotw').scrollTop=0;const r=$('shots').getBoundingClientRect(),e=(t,x,y,o)=>o.dispatchEvent(new PointerEvent(t,{{bubbles:true,button:0,clientX:r.left+x/{w}*r.width,clientY:r.top+y/{h}*r.height}}));e('pointerdown',{x0},{y0},$('shots'));e('pointermove',{x1},{y1},window);e('pointerup',{x1},{y1},window);return 1}})()"));
+        assert_eq!(p.js("!!mk.area&&!$('shotok').disabled"), true);
+    };
+    let link = p.b.call("open", json!({"url": format!("{base}/?p=2")})).unwrap()["tab"].clone();
+    let r = p.b.call("eval", json!({"tab": link, "js": "(()=>{const r=document.querySelectorAll('tbody tr, tr')[0].getBoundingClientRect();return [r.left,r.top,r.right,r.bottom,document.querySelector('td a').getBoundingClientRect().left+8]})()"})).unwrap();
+    p.b.call("close", json!({"tab": link})).unwrap();
+    let r: Vec<f64> = serde_json::from_str(r["value"].as_str().unwrap()).unwrap();
+    // Satırın tamamı işaretlenir (yalnız "Ayrıntı" iki satırda da aynı), basılacak nokta bağlantının üstüdür.
+    frame(r[0], r[1], r[2], r[3]);
+    p.js(&format!("mk.spot=[{},0.5],drawShot(),1", (r[4] - r[0]) / (r[2] - r[0])));
+    p.shot("isaretle.png");
+    p.press("$('shotok')");
+    p.until("$('shotd').open&&!!cur.steps[0].image&&mk.s===cur.steps[1]");
+    p.js("$('shotk').value='save',$('shotk').onchange(),$('shotv').value='baslik',1");
+    frame(4.0, 4.0, 220.0, 56.0);
+    p.press("$('shotok')");
+    p.until("!$('shotd').open");
+    assert_eq!(p.js("cur.steps.map(s=>s.type)"), json!(["click", "save"]));
+    p.js("sel=null,drawBoard(),fit(),1");
+    p.shot("sema.png");
+    p.js("$('run').click(),1");
+    p.until("S.runs.length>0&&!S.running");
+    p.idle();
+    let run = read(&dir, "runs.json")[0].clone();
+    assert_eq!(run["ok"], true, "{run}");
+    let saved = read(&dir, "results.json");
+    assert_eq!(saved.as_object().unwrap().values().next().unwrap()["baslik"], json!(["Ürün 3"]));
+
+    // Bağlantı kopunca kutu durur ama çalışmaz; çıkıştan kutuya sürükleyince yeniden bağlanır.
+    p.press("[...document.querySelectorAll('.wb button')].filter(b=>b.textContent==='✕').at(-1)");
+    p.stored();
+    assert_eq!(p.js("[cur.steps.length,cur.loose.length]"), json!([1, 1]));
+    assert_eq!(read(&dir, "flows.json")[0]["loose"][0][0]["type"], "save");
+    let drag = |from: &str, to: &str| {
+        p.js(&format!("(()=>{{fit();const c=e=>{{const r=e.getBoundingClientRect();return[r.left+r.width/2,r.top+r.height/2]}},a={from},b={to},[x,y]=c(a),[u,v]=c(b),e=(t,o,x,y)=>o.dispatchEvent(new PointerEvent(t,{{bubbles:true,button:0,clientX:x,clientY:y}}));e('pointerdown',a,x,y);e('pointermove',window,x+20,y);e('pointermove',window,u,v);e('pointerup',window,u,v);return 1}})()"));
+        p.idle();
+        p.stored();
+    };
+    let node = |js: &str| format!("[...document.querySelectorAll('.nd')].find(d=>d.key==={js})");
+    drag(&format!("{}.querySelector('.pt.out')", node("cur.steps[0]")), &node("cur.loose[0][0]"));
+    assert_eq!(p.js("[cur.steps.map(s=>s.type),cur.loose??null]"), json!([["click", "save"], null]));
+    // Geriye bağlantı kurulamaz.
+    drag(&format!("{}.querySelector('.pt.out')", node("cur.steps[1]")), &node("cur.steps[0]"));
+    assert_eq!(p.js("cur.steps.length===2&&$('toast').className"), "err");
+    // Taşınan kutu yerinde kalır; döngü çıkışına bağlanan adım döngünün içine girer.
+    p.js("edit(()=>insert(blank('repeat'),{from:'start',port:'next'})),1");
+    p.idle();
+    drag(&format!("{}.querySelector('.pt.out')", node("cur.steps[0]")), &node("cur.steps[1]"));
+    assert_eq!(p.js("[cur.steps.length,cur.steps[0].steps.map(s=>s.type)]"), json!([1, ["click", "save"]]));
+    p.press("$('undo')");
+    assert_eq!(p.js("cur.steps.map(s=>s.type)"), json!(["repeat", "click", "save"]));
+    p.js(&format!("(()=>{{const n={},r=n.getBoundingClientRect(),e=(t,o,x,y)=>o.dispatchEvent(new PointerEvent(t,{{bubbles:true,button:0,clientX:x,clientY:y}}));e('pointerdown',n,r.left+20,r.top+20);e('pointermove',window,r.left+60,r.top+90);e('pointerup',window,r.left+60,r.top+90);return 1}})()", node("cur.steps[2]")));
+    p.idle();
+    p.stored();
+    assert!(read(&dir, "flows.json")[0]["steps"][2]["at"].is_array());
+    p.js("document.querySelector('[data-lang=en]').click(),1");
+    p.until("$('badd').textContent==='+ Step'");
+    p.js("document.querySelector('[data-lang=tr]').click(),1");
+
+    // Yapay zekâya verilen hal görüntüyü taşımaz.
+    let mut child = command(&dir).arg("mcp").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let out = BufReader::new(child.stdout.take().unwrap());
+    let mut m = Mcp { child, out, n: 0 };
+    let id = read(&dir, "flows.json")[0]["id"].clone();
+    let (_, seen) = m.call("get_flow", json!({"id": id}));
+    assert!(!seen.contains("iVBOR") && seen.contains("[[gizli:") && !seen.contains("\"shot\""), "{seen}");
+    let _ = m.child.kill();
+    let _ = m.child.wait();
+    drop(p);
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// Adımlar klavyeyle ve sürükleyerek taşınır, dil değişir; yazılan değer hiçbir zaman açık görünmez.
